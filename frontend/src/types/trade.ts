@@ -26,13 +26,17 @@ export type InstructionEventType =
   | 'EXECUTION_ADVANCED'
   | 'COMPLETED'
   | 'ERROR'
+  | 'RETRIED'
 
 export type InstructionAction =
   | 'confirm'
   | 'rebuild'
   | 'cancel'
   | 'advance_execution'
+  | 'retry'
   | 'detail'
+
+export type TraderInstructionAction = 'confirm' | 'rebuild' | 'cancel' | 'retry'
 
 export interface HealthResponse {
   status: string
@@ -66,6 +70,10 @@ export type AccountConstraints = {
 export interface TradeAccount {
   id: string
   name: string
+  account_id: string
+  account_name: string
+  product_id: string
+  product_name: string
   total_assets: DecimalString
   cash_reserve_ratio: DecimalString
   holdings: HoldingSnapshot[]
@@ -85,7 +93,7 @@ export interface StrategySignal {
   id: string
   strategy_id: string
   strategy_name: string
-  signal_time: IsoDateTimeString
+  signal_time: IsoDateTimeString // 监控台业务语义：策略更新时间。
   weights: SignalWeight[]
   created_at: IsoDateTimeString
 }
@@ -95,19 +103,26 @@ export interface InstructionSummary {
   strategy_id: string
   strategy_name: string
   signal_id: string
-  signal_time: IsoDateTimeString
+  signal_time: IsoDateTimeString // 监控台业务语义：策略更新时间。
   account_id: string
   account_name: string
+  product_id: string
+  product_name: string
   version: number
   rebuild_from_id: string | null
   replaced_by_id: string | null
   target_market_value: DecimalString
   planned_buy_amount: DecimalString
   planned_sell_amount: DecimalString
+  buy_turnover: DecimalString | null
+  sell_turnover: DecimalString | null
   amount_diff: DecimalString
   status: InstructionStatus
   execution_progress: DecimalString
+  buy_execution_progress: DecimalString | null
+  sell_execution_progress: DecimalString | null
   generated_at: IsoDateTimeString
+  updated_at: IsoDateTimeString
   confirmed_at: IsoDateTimeString | null
   completed_at: IsoDateTimeString | null
   cancel_reason: string | null
@@ -170,4 +185,3 @@ export interface InstructionFilters {
   end_time?: string
   include_history: boolean
 }
-

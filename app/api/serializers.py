@@ -1,4 +1,8 @@
-from app.domain.calculation import calculate_execution_progress
+from app.domain.calculation import (
+    calculate_execution_progress,
+    calculate_side_execution_progress,
+    calculate_turnover,
+)
 from app.domain.state_machine import allowed_actions
 from app.models import Strategy, StrategySignal, TradeAccount, TradeInstruction
 from app.utils.time import to_business_iso
@@ -21,6 +25,10 @@ def serialize_account(account: TradeAccount, timezone_name: str) -> dict:
     return {
         "id": account.id,
         "name": account.name,
+        "account_id": account.id,
+        "account_name": account.name,
+        "product_id": account.product_id,
+        "product_name": account.product_name,
         "total_assets": decimal_string(account.total_assets),
         "cash_reserve_ratio": decimal_string(account.cash_reserve_ratio),
         "holdings": account.holdings_snapshot,
@@ -44,6 +52,14 @@ def serialize_signal(signal: StrategySignal, timezone_name: str) -> dict:
 def serialize_instruction(
     instruction: TradeInstruction, timezone_name: str, demo_mode: bool
 ) -> dict:
+    buy_turnover = calculate_turnover(
+        instruction.planned_buy_amount, instruction.target_market_value
+    )
+    sell_turnover = calculate_turnover(
+        instruction.planned_sell_amount, instruction.target_market_value
+    )
+    buy_progress = calculate_side_execution_progress(instruction.items, "BUY")
+    sell_progress = calculate_side_execution_progress(instruction.items, "SELL")
     return {
         "instruction_id": instruction.instruction_id,
         "strategy_id": instruction.strategy_id,
@@ -52,21 +68,36 @@ def serialize_instruction(
         "signal_time": to_business_iso(instruction.signal.signal_time, timezone_name),
         "account_id": instruction.account_id,
         "account_name": instruction.account.name,
+        "product_id": instruction.account.product_id,
+        "product_name": instruction.account.product_name,
         "version": instruction.version,
         "rebuild_from_id": instruction.rebuild_from_id,
         "replaced_by_id": instruction.replaced_by_id,
         "target_market_value": decimal_string(instruction.target_market_value),
         "planned_buy_amount": decimal_string(instruction.planned_buy_amount),
         "planned_sell_amount": decimal_string(instruction.planned_sell_amount),
+        "buy_turnover": decimal_string(buy_turnover) if buy_turnover is not None else None,
+        "sell_turnover": decimal_string(sell_turnover) if sell_turnover is not None else None,
         "amount_diff": decimal_string(instruction.amount_diff),
         "status": instruction.status.value,
         "execution_progress": decimal_string(calculate_execution_progress(instruction.items)),
+        "buy_execution_progress": (
+            decimal_string(buy_progress) if buy_progress is not None else None
+        ),
+        "sell_execution_progress": (
+            decimal_string(sell_progress) if sell_progress is not None else None
+        ),
         "generated_at": to_business_iso(instruction.generated_at, timezone_name),
+        "updated_at": to_business_iso(instruction.updated_at, timezone_name),
         "confirmed_at": to_business_iso(instruction.confirmed_at, timezone_name),
         "completed_at": to_business_iso(instruction.completed_at, timezone_name),
         "cancel_reason": instruction.cancel_reason,
         "error_message": instruction.error_message,
-        "allowed_actions": allowed_actions(instruction.status, demo_mode=demo_mode),
+        "allowed_actions": allowed_actions(
+            instruction.status,
+            demo_mode=demo_mode,
+            has_execution=any(item.executed_quantity > 0 for item in instruction.items),
+        ),
     }
 
 
@@ -117,4 +148,3 @@ def serialize_detail(
         for version in versions
     ]
     return result
-

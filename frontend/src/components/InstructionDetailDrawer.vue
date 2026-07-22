@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { InstructionDetail, InstructionItemStatus } from '../types/trade'
-import { formatBusinessDateTime, formatDiff, formatMoney, progressNumber } from '../utils/format'
+import {
+  formatBusinessDateTime,
+  formatDiff,
+  formatMoney,
+  formatPercent,
+  progressNumber,
+} from '../utils/format'
 import { instructionStatusMeta, itemStatusMeta, sideLabel } from '../utils/status'
 import InstructionContextPanel from './InstructionContextPanel.vue'
 import InstructionEventTimeline from './InstructionEventTimeline.vue'
@@ -64,8 +70,13 @@ const sideText = (side: 'BUY' | 'SELL') => sideLabel[side]
           <el-descriptions :column="3" border>
             <el-descriptions-item label="策略">{{ detail.strategy_name }}</el-descriptions-item>
             <el-descriptions-item label="信号 ID">{{ detail.signal_id }}</el-descriptions-item>
-            <el-descriptions-item label="信号时间">{{ formatBusinessDateTime(detail.signal_time) }}</el-descriptions-item>
-            <el-descriptions-item label="账户">{{ detail.account_name }}</el-descriptions-item>
+            <el-descriptions-item label="策略更新时间">{{ formatBusinessDateTime(detail.signal_time) }}</el-descriptions-item>
+            <el-descriptions-item label="产品">
+              {{ detail.product_name }}（{{ detail.product_id }}）
+            </el-descriptions-item>
+            <el-descriptions-item label="交易账户">
+              {{ detail.account_name }}（{{ detail.account_id }}）
+            </el-descriptions-item>
             <el-descriptions-item label="指令 ID">{{ detail.instruction_id }}</el-descriptions-item>
             <el-descriptions-item label="版本">V{{ detail.version }}</el-descriptions-item>
             <el-descriptions-item label="当前状态">
@@ -74,16 +85,37 @@ const sideText = (side: 'BUY' | 'SELL') => sideLabel[side]
             <el-descriptions-item label="目标市值">{{ formatMoney(detail.target_market_value) }}</el-descriptions-item>
             <el-descriptions-item label="计划买入">{{ formatMoney(detail.planned_buy_amount) }}</el-descriptions-item>
             <el-descriptions-item label="计划卖出">{{ formatMoney(detail.planned_sell_amount) }}</el-descriptions-item>
+            <el-descriptions-item label="买/卖换手">
+              <div class="direction-values">
+                <span><b class="side-buy">买</b>{{ formatPercent(detail.buy_turnover) }}</span>
+                <span><b class="side-sell">卖</b>{{ formatPercent(detail.sell_turnover) }}</span>
+              </div>
+            </el-descriptions-item>
             <el-descriptions-item label="Diff">
               <span :class="`diff-${formatDiff(detail.amount_diff).tone}`">{{ formatDiff(detail.amount_diff).text }}</span>
             </el-descriptions-item>
-            <el-descriptions-item label="执行进度">
-              <div class="detail-progress">
-                <el-progress :percentage="progressNumber(detail.execution_progress)" :show-text="false" />
-                <span>{{ detail.execution_progress }}%</span>
+            <el-descriptions-item label="买/卖进度" :span="2">
+              <div class="direction-progress-stack detail-direction-progress">
+                <div class="direction-progress-row">
+                  <b class="side-buy">买</b>
+                  <template v-if="detail.buy_execution_progress !== null">
+                    <el-progress :percentage="progressNumber(detail.buy_execution_progress)" :show-text="false" />
+                    <span>{{ formatPercent(detail.buy_execution_progress) }}</span>
+                  </template>
+                  <span v-else class="no-direction-plan">—</span>
+                </div>
+                <div class="direction-progress-row">
+                  <b class="side-sell">卖</b>
+                  <template v-if="detail.sell_execution_progress !== null">
+                    <el-progress :percentage="progressNumber(detail.sell_execution_progress)" :show-text="false" />
+                    <span>{{ formatPercent(detail.sell_execution_progress) }}</span>
+                  </template>
+                  <span v-else class="no-direction-plan">—</span>
+                </div>
               </div>
             </el-descriptions-item>
             <el-descriptions-item label="生成时间">{{ formatBusinessDateTime(detail.generated_at) }}</el-descriptions-item>
+            <el-descriptions-item label="更新时间">{{ formatBusinessDateTime(detail.updated_at) }}</el-descriptions-item>
             <el-descriptions-item label="确认时间">{{ formatBusinessDateTime(detail.confirmed_at) }}</el-descriptions-item>
             <el-descriptions-item label="完成时间">{{ formatBusinessDateTime(detail.completed_at) }}</el-descriptions-item>
             <el-descriptions-item label="取消原因">{{ detail.cancel_reason || '—' }}</el-descriptions-item>

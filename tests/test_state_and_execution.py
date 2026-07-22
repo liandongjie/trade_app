@@ -5,7 +5,9 @@ from app.models import InstructionEvent, TradeInstruction, TradeInstructionItem
 
 def test_confirm_only_pending_and_failure_has_no_event(fixed_client):
     pending_id = "INS-DEMO-ALPHA-1-A-V2"
-    response = fixed_client.post(f"/api/v1/instructions/{pending_id}/confirm")
+    response = fixed_client.post(
+        f"/api/v1/instructions/{pending_id}/confirm", json={"reason": "确认执行"}
+    )
     assert response.status_code == 200
     assert response.json()["status"] == "CONFIRMED"
 
@@ -14,7 +16,9 @@ def test_confirm_only_pending_and_failure_has_no_event(fixed_client):
         before = session.scalar(
             select(func.count()).select_from(InstructionEvent).where(InstructionEvent.instruction_id == pending_id)
         )
-    response = fixed_client.post(f"/api/v1/instructions/{pending_id}/confirm")
+    response = fixed_client.post(
+        f"/api/v1/instructions/{pending_id}/confirm", json={"reason": "重复确认"}
+    )
     assert response.status_code == 409
     with app.state.database.session() as session:
         after = session.scalar(
@@ -123,4 +127,3 @@ def test_fixed_scenario_contains_complete_event_history(fixed_client):
     with app.state.database.session() as session:
         actual = {event.value for event in session.scalars(select(InstructionEvent.event_type))}
     assert expected <= actual
-

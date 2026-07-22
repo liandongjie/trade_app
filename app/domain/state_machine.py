@@ -28,6 +28,7 @@ class EventType(StrEnum):
     EXECUTION_ADVANCED = "EXECUTION_ADVANCED"
     COMPLETED = "COMPLETED"
     ERROR = "ERROR"
+    RETRIED = "RETRIED"
 
 
 class Action(StrEnum):
@@ -35,6 +36,7 @@ class Action(StrEnum):
     REBUILD = "rebuild"
     CANCEL = "cancel"
     ADVANCE_EXECUTION = "advance_execution"
+    RETRY = "retry"
     DETAIL = "detail"
 
 
@@ -61,12 +63,21 @@ ALLOWED_ACTIONS: dict[InstructionStatus, tuple[Action, ...]] = {
     InstructionStatus.CANCELED: (Action.DETAIL,),
     InstructionStatus.PARTIALLY_CANCELED: (Action.DETAIL,),
     InstructionStatus.REPLACED: (Action.DETAIL,),
-    InstructionStatus.ERROR: (Action.DETAIL,),
+    InstructionStatus.ERROR: (Action.RETRY, Action.REBUILD, Action.DETAIL),
 }
 
 
-def allowed_actions(status: InstructionStatus, *, demo_mode: bool) -> list[str]:
+def _actions_for(status: InstructionStatus, *, has_execution: bool) -> tuple[Action, ...]:
     actions = ALLOWED_ACTIONS[status]
+    if status is InstructionStatus.ERROR and has_execution:
+        return tuple(action for action in actions if action is not Action.REBUILD)
+    return actions
+
+
+def allowed_actions(
+    status: InstructionStatus, *, demo_mode: bool, has_execution: bool = False
+) -> list[str]:
+    actions = _actions_for(status, has_execution=has_execution)
     return [
         action.value
         for action in actions
@@ -74,6 +85,7 @@ def allowed_actions(status: InstructionStatus, *, demo_mode: bool) -> list[str]:
     ]
 
 
-def action_is_allowed(status: InstructionStatus, action: Action) -> bool:
-    return action in ALLOWED_ACTIONS[status]
-
+def action_is_allowed(
+    status: InstructionStatus, action: Action, *, has_execution: bool = False
+) -> bool:
+    return action in _actions_for(status, has_execution=has_execution)

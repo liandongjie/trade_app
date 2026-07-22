@@ -52,6 +52,19 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
 .signal-title > span { color: #6d7a8c; font-size: 13px; }
 .progress-cell, .detail-progress { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
 .progress-cell span, .detail-progress span { min-width: 45px; color: #475975; font-size: 12px; text-align: right; }
+.identity-cell { display: grid; gap: 3px; line-height: 1.25; }
+.identity-cell strong { overflow: hidden; color: #263958; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.identity-cell small { overflow: hidden; color: #7b8797; text-overflow: ellipsis; white-space: nowrap; }
+.direction-values { display: grid; gap: 5px; }
+.direction-values span { white-space: nowrap; }
+.direction-values b { display: inline-block; width: 24px; text-align: left; }
+.direction-progress-stack { display: grid; gap: 6px; }
+.direction-progress-row { display: grid; grid-template-columns: 18px minmax(74px, 1fr) 54px; gap: 6px; align-items: center; }
+.direction-progress-row > span { color: #475975; font-size: 12px; text-align: right; }
+.direction-progress-row .no-direction-plan { grid-column: 2 / 4; text-align: left; }
+.detail-direction-progress { max-width: 460px; }
+.action-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; }
+.action-buttons .el-button + .el-button { margin-left: 0; }
 .diff-text { font-weight: 600; white-space: nowrap; }
 .diff-buy, .side-buy { color: #c84b4b; } .diff-sell, .side-sell { color: #21835a; } .diff-flat { color: #65748b; }
 
@@ -72,9 +85,10 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
 .version-number { color: #2f6fca; font-size: 18px; font-weight: 700; }
 .version-node small { overflow: hidden; color: #66758a; text-overflow: ellipsis; }
 .version-links { color: #7b8796; font-size: 12px; line-height: 1.7; }
+.action-summary { margin-bottom: 18px; }
+.action-form { margin-top: 4px; }
 
 @media (max-width: 1450px) {
   .summary-grid { grid-template-columns: repeat(4, 1fr); }
   .filter-grid { grid-template-columns: repeat(3, 1fr); }
 }
-

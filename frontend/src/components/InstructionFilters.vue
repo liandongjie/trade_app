@@ -63,9 +63,14 @@ function reset() {
             <el-option v-for="strategy in strategies" :key="strategy.id" :label="strategy.name" :value="strategy.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="账户">
-          <el-select v-model="form.accountId" clearable placeholder="全部账户">
-            <el-option v-for="account in accounts" :key="account.id" :label="account.name" :value="account.id" />
+        <el-form-item label="交易账户">
+          <el-select v-model="form.accountId" clearable placeholder="全部交易账户">
+            <el-option
+              v-for="account in accounts"
+              :key="account.account_id"
+              :label="`${account.product_name} / ${account.account_name}`"
+              :value="account.account_id"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -105,4 +110,3 @@ function reset() {
     </el-form>
   </section>
 </template>
-

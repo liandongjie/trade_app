@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "version": "1.0.0",
-  "description": "交易指令监控台只读前端",
+  "description": "交易指令监控与操作台前端",
   "private": true,
   "scripts": {
     "dev": "vite",

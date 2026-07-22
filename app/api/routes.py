@@ -23,6 +23,7 @@ from app.services.instruction_service import (
     cancel_instruction,
     confirm_instruction,
     rebuild_instruction,
+    retry_instruction,
 )
 from app.services.query_service import (
     dashboard_summary,
@@ -120,10 +121,16 @@ def build_router(database: Database, settings: Settings) -> APIRouter:
         )
 
     @router.post("/instructions/{instruction_id}/confirm")
-    def confirm(instruction_id: str, session: Session = Depends(get_session)) -> dict:
+    def confirm(
+        instruction_id: str,
+        payload: ReasonRequest,
+        session: Session = Depends(get_session),
+    ) -> dict:
         # 路由只负责开启事务；状态、明细和事件必须整体成功或整体回滚。
         with session.begin():
-            instruction = confirm_instruction(session, instruction_id)
+            instruction = confirm_instruction(
+                session, instruction_id, reason=payload.reason
+            )
         return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
 
     @router.post("/instructions/{instruction_id}/rebuild")
@@ -144,6 +151,18 @@ def build_router(database: Database, settings: Settings) -> APIRouter:
     ) -> dict:
         with session.begin():
             instruction = cancel_instruction(session, instruction_id, reason=payload.reason)
+        return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
+
+    @router.post("/instructions/{instruction_id}/retry")
+    def retry(
+        instruction_id: str,
+        payload: ReasonRequest,
+        session: Session = Depends(get_session),
+    ) -> dict:
+        with session.begin():
+            instruction = retry_instruction(
+                session, instruction_id, reason=payload.reason
+            )
         return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
 
     @router.post(
@@ -192,4 +211,3 @@ def build_router(database: Database, settings: Settings) -> APIRouter:
         return result
 
     return router
-

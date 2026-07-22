@@ -38,7 +38,7 @@ export const eventTypeLabel: Record<InstructionEventType, string> = {
   EXECUTION_ADVANCED: '执行推进',
   COMPLETED: '执行完成',
   ERROR: '发生异常',
+  RETRIED: '异常重试',
 }
 
 export const sideLabel = { BUY: '买入', SELL: '卖出' } as const
-

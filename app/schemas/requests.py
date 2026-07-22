@@ -7,6 +7,11 @@ from pydantic import BaseModel, Field, field_validator
 class ReasonRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
+    @field_validator("reason", mode="before")
+    @classmethod
+    def strip_reason(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
 
 class AdvanceExecutionRequest(BaseModel):
     target_progress: Decimal = Field(gt=0, le=100)
@@ -33,4 +38,3 @@ class DemoSignalRequest(BaseModel):
         if sum((weight.target_weight for weight in weights), Decimal("0")) > Decimal("1"):
             raise ValueError("目标权重之和不能超过 1")
         return weights
-

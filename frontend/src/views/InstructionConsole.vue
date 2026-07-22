@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import {
+  cancelInstruction,
+  confirmInstruction,
   getAccounts,
   getDashboardSummary,
   getHealth,
@@ -8,6 +11,8 @@ import {
   getInstructions,
   getSignals,
   getStrategies,
+  rebuildInstruction,
+  retryInstruction,
 } from '../api/trade'
 import { readableError } from '../api/client'
 import type {
@@ -19,8 +24,10 @@ import type {
   Strategy,
   StrategySignal,
   TradeAccount,
+  TraderInstructionAction,
 } from '../types/trade'
 import { businessDateToday, formatBusinessDateTime } from '../utils/format'
+import { instructionStatusMeta } from '../utils/status'
 import InstructionDetailDrawer from '../components/InstructionDetailDrawer.vue'
 import InstructionFiltersPanel from '../components/InstructionFilters.vue'
 import InstructionGroups from '../components/InstructionGroups.vue'
@@ -42,6 +49,25 @@ const drawerVisible = ref(false)
 const detail = ref<InstructionDetail | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
+const detailInstructionId = ref<string | null>(null)
+
+const actionDialogVisible = ref(false)
+const actionTarget = ref<InstructionSummary | null>(null)
+const actionKind = ref<TraderInstructionAction>('confirm')
+const actionReason = ref('')
+const actionSubmitting = ref(false)
+const actionError = ref('')
+
+const actionLabels: Record<TraderInstructionAction, string> = {
+  confirm: '确认',
+  rebuild: '重建',
+  cancel: '取消',
+  retry: '重试',
+}
+const actionTitle = computed(() => `${actionLabels[actionKind.value]}交易指令`)
+const canSubmitAction = computed(
+  () => actionReason.value.trim().length > 0 && actionReason.value.trim().length <= 500,
+)
 
 let pageController: AbortController | null = null
 let pageRequestId = 0
@@ -106,6 +132,7 @@ function applyFilters(nextFilters: InstructionFilterValues) {
 
 async function openDetail(instructionId: string) {
   drawerVisible.value = true
+  detailInstructionId.value = instructionId
   detailController?.abort()
   detailController = new AbortController()
   const requestId = ++detailRequestId
@@ -127,8 +154,51 @@ function closeDetail() {
   detailController?.abort()
   detailRequestId += 1
   detail.value = null
+  detailInstructionId.value = null
   detailError.value = ''
   detailLoading.value = false
+}
+
+function openAction(instruction: InstructionSummary, action: TraderInstructionAction) {
+  actionTarget.value = instruction
+  actionKind.value = action
+  actionReason.value = ''
+  actionError.value = ''
+  actionDialogVisible.value = true
+}
+
+async function submitAction() {
+  const target = actionTarget.value
+  const reason = actionReason.value.trim()
+  if (!target || !reason || reason.length > 500 || actionSubmitting.value) return
+
+  actionSubmitting.value = true
+  actionError.value = ''
+  try {
+    const requests: Record<TraderInstructionAction, (id: string, value: string) => Promise<unknown>> = {
+      confirm: confirmInstruction,
+      rebuild: rebuildInstruction,
+      cancel: cancelInstruction,
+      retry: retryInstruction,
+    }
+    await requests[actionKind.value](target.instruction_id, reason)
+    const refreshDetailId =
+      drawerVisible.value && detailInstructionId.value === target.instruction_id
+        ? target.instruction_id
+        : null
+    actionDialogVisible.value = false
+    ElMessage.success(`${actionLabels[actionKind.value]}成功`)
+    await Promise.all([
+      loadPage(),
+      refreshDetailId ? openDetail(refreshDetailId) : Promise.resolve(),
+    ])
+    actionReason.value = ''
+    actionTarget.value = null
+  } catch (error) {
+    actionError.value = readableError(error)
+  } finally {
+    actionSubmitting.value = false
+  }
 }
 
 onMounted(() => loadPage())
@@ -204,6 +274,7 @@ onBeforeUnmount(() => {
       :loading="initialLoading || refreshing"
       :has-filters="hasFilters"
       @detail="openDetail"
+      @action="openAction"
     />
 
     <InstructionDetailDrawer
@@ -214,5 +285,53 @@ onBeforeUnmount(() => {
       @select-version="openDetail"
       @closed="closeDetail"
     />
+
+    <el-dialog
+      v-model="actionDialogVisible"
+      :title="actionTitle"
+      width="560px"
+      :close-on-click-modal="!actionSubmitting"
+      :close-on-press-escape="!actionSubmitting"
+      :show-close="!actionSubmitting"
+    >
+      <el-descriptions v-if="actionTarget" :column="1" border class="action-summary">
+        <el-descriptions-item label="当前产品">
+          {{ actionTarget.product_name }}（{{ actionTarget.product_id }}）
+        </el-descriptions-item>
+        <el-descriptions-item label="当前交易账户">
+          {{ actionTarget.account_name }}（{{ actionTarget.account_id }}）
+        </el-descriptions-item>
+        <el-descriptions-item label="指令 ID">{{ actionTarget.instruction_id }}</el-descriptions-item>
+        <el-descriptions-item label="当前状态">
+          {{ instructionStatusMeta[actionTarget.status].label }}
+        </el-descriptions-item>
+        <el-descriptions-item label="操作名称">{{ actionLabels[actionKind] }}</el-descriptions-item>
+      </el-descriptions>
+      <el-form label-position="top" class="action-form" @submit.prevent="submitAction">
+        <el-form-item label="操作原因" required>
+          <el-input
+            v-model="actionReason"
+            type="textarea"
+            :rows="4"
+            maxlength="500"
+            show-word-limit
+            placeholder="请输入本次操作原因"
+            :disabled="actionSubmitting"
+          />
+        </el-form-item>
+      </el-form>
+      <el-alert v-if="actionError" :title="actionError" type="error" show-icon :closable="false" />
+      <template #footer>
+        <el-button :disabled="actionSubmitting" @click="actionDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="actionSubmitting"
+          :disabled="!canSubmitAction"
+          @click="submitAction"
+        >
+          确认{{ actionLabels[actionKind] }}
+        </el-button>
+      </template>
+    </el-dialog>
   </main>
 </template>

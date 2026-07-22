@@ -37,6 +37,33 @@ def calculate_execution_progress(items: Iterable[object]) -> Decimal:
     return ((executed / planned) * HUNDRED).quantize(PROGRESS_QUANT)
 
 
+def calculate_turnover(
+    planned_amount: Decimal | str | int,
+    target_market_value: Decimal | str | int | None,
+) -> Decimal | None:
+    if target_market_value is None:
+        return None
+    target = as_decimal(target_market_value)
+    if target <= 0:
+        return None
+    return ((as_decimal(planned_amount) / target) * HUNDRED).quantize(PROGRESS_QUANT)
+
+
+def calculate_side_execution_progress(items: Iterable[object], side: str) -> Decimal | None:
+    direction_items = [item for item in items if item.side == side]
+    planned = sum(
+        (max(as_decimal(item.planned_quantity), Decimal("0")) for item in direction_items),
+        Decimal("0"),
+    )
+    if planned == 0:
+        return None
+    executed = sum(
+        (as_decimal(item.executed_quantity) for item in direction_items), Decimal("0")
+    )
+    progress = (executed / planned) * HUNDRED
+    return min(HUNDRED, max(Decimal("0"), progress)).quantize(PROGRESS_QUANT)
+
+
 @dataclass(frozen=True)
 class CalculatedItem:
     symbol: str
@@ -113,4 +140,3 @@ def calculate_basket(
         amount_diff=money(buy - sell),
         items=tuple(items),
     )
-

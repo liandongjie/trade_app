@@ -1,7 +1,12 @@
 from sqlalchemy import func, select
 
 from app.domain.state_machine import InstructionStatus
-from app.models import InstructionEvent, TradeAccount, TradeInstruction
+from app.models import (
+    InstructionEvent,
+    StrategyAccountBinding,
+    TradeAccount,
+    TradeInstruction,
+)
 
 
 def test_signal_generation_respects_enabled_bindings_and_accounts_differ(fixed_client):
@@ -18,6 +23,36 @@ def test_signal_generation_respects_enabled_bindings_and_accounts_differ(fixed_c
     assert signal_rows[0]["target_market_value"] != signal_rows[1]["target_market_value"]
     details = [fixed_client.get(f"/api/v1/instructions/{row['instruction_id']}").json() for row in signal_rows]
     assert details[0]["items"] != details[1]["items"]
+
+
+def test_same_account_runs_two_strategies_without_instruction_merging(fixed_client):
+    app = fixed_client.app
+    with app.state.database.session() as session:
+        strategy_ids = set(
+            session.scalars(
+                select(StrategyAccountBinding.strategy_id).where(
+                    StrategyAccountBinding.account_id == "ACC-A",
+                    StrategyAccountBinding.enabled.is_(True),
+                )
+            )
+        )
+        instructions = list(
+            session.scalars(
+                select(TradeInstruction).where(
+                    TradeInstruction.account_id == "ACC-A",
+                    TradeInstruction.rebuild_from_id.is_(None),
+                )
+            )
+        )
+
+    assert strategy_ids == {"STRAT-ALPHA", "STRAT-DEF"}
+    by_strategy = {instruction.strategy_id: instruction for instruction in instructions}
+    assert {"STRAT-ALPHA", "STRAT-DEF"} <= set(by_strategy)
+    assert by_strategy["STRAT-ALPHA"].signal_id != by_strategy["STRAT-DEF"].signal_id
+    assert (
+        by_strategy["STRAT-ALPHA"].instruction_id
+        != by_strategy["STRAT-DEF"].instruction_id
+    )
 
 
 def test_rebuild_keeps_old_snapshot_and_links_both_versions(fixed_client):
@@ -69,4 +104,3 @@ def test_rebuild_reads_current_account_and_increments_version(fixed_client):
     assert new["rebuild_from_id"] == old["instruction_id"]
     with app.state.database.session() as session:
         assert session.get(TradeAccount, "ACC-B") is not None
-

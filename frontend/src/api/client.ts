@@ -87,10 +87,25 @@ export async function getJson<T>(
   return (await response.json()) as T
 }
 
+export async function postJson<T>(path: string, body: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiClientError('无法连接后端，请确认 FastAPI 服务已启动')
+  }
+  if (!response.ok) throw await parseError(response)
+  return (await response.json()) as T
+}
+
 export function readableError(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.status === 404) return `未找到数据：${error.message}`
-    if (error.status === 422) return `筛选条件有误：${error.message}`
+    if (error.status === 422) return `请求参数有误：${error.message}`
     if (error.status && error.status >= 500) return `后端服务异常：${error.message}`
     return error.message
   }

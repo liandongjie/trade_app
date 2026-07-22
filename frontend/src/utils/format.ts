@@ -46,6 +46,14 @@ export function formatRatioPercent(value: DecimalString): string {
   return `${parts.sign}${integer}${fraction ? `.${fraction}` : ''}%`
 }
 
+export function formatPercent(value: DecimalString | null): string {
+  if (value === null) return '—'
+  const parts = decimalParts(value, 2)
+  if (!parts) return '—'
+  const grouped = parts.integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `${parts.sign}${grouped}.${parts.fraction}%`
+}
+
 const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: BUSINESS_TIMEZONE,
   year: 'numeric',
@@ -106,10 +114,10 @@ function detailKeyLabel(key: string): string {
     message: '说明',
     actual_progress: '实际进度',
     requested_progress: '目标进度',
+    previous_error_message: '原错误信息',
     signal_id: '信号ID',
     account_id: '账户ID',
     rebuild_from_id: '前序指令',
     replaced_by_id: '后续指令',
   }[key] || key
 }
-

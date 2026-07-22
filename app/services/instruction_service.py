@@ -54,9 +54,26 @@ def _get_instruction(session: Session, instruction_id: str) -> TradeInstruction:
     return instruction
 
 
+def _has_execution(instruction: TradeInstruction) -> bool:
+    return any(item.executed_quantity > 0 for item in instruction.items)
+
+
 def _require_action(instruction: TradeInstruction, action: Action) -> None:
     # 所有写操作在首次修改前校验状态，确保非法流转不会留下事件或部分更新。
-    if not action_is_allowed(instruction.status, action):
+    has_execution = _has_execution(instruction)
+    if (
+        instruction.status is InstructionStatus.ERROR
+        and action is Action.REBUILD
+        and has_execution
+    ):
+        raise BusinessError(
+            "PARTIAL_EXECUTION_REBUILD_UNSUPPORTED",
+            "该异常指令已经发生部分成交，当前版本不支持直接重建，请先重试或人工处理",
+            current_status=InstructionStatus.ERROR.value,
+        )
+    if not action_is_allowed(
+        instruction.status, action, has_execution=has_execution
+    ):
         raise BusinessError(
             "INVALID_STATE_TRANSITION",
             f"状态 {instruction.status.value} 不允许操作 {action.value}",
@@ -81,7 +98,7 @@ def _event(
             to_status=to_status,
             actor=actor,
             detail=detail or {},
-            created_at=created_at or utc_now(),
+            created_at=ensure_utc(created_at or utc_now()),
         )
     )
 
@@ -130,6 +147,7 @@ def _new_instruction(
         amount_diff=basket.amount_diff,
         status=InstructionStatus.PENDING_CONFIRM,
         generated_at=ensure_utc(generated_at),
+        updated_at=ensure_utc(generated_at),
     )
     for calculated in basket.items:
         instruction.items.append(
@@ -167,7 +185,7 @@ def generate_instructions_for_signal(
     generated_at=None,
     id_factory: InstructionIdFactory = _default_instruction_id,
 ) -> list[TradeInstruction]:
-    generated_at = generated_at or utc_now()
+    generated_at = ensure_utc(generated_at or utc_now())
     accounts = session.scalars(
         select(TradeAccount)
         .join(
@@ -199,20 +217,27 @@ def generate_instructions_for_signal(
 
 
 def confirm_instruction(
-    session: Session, instruction_id: str, *, actor: str = "demo_user", now=None
+    session: Session,
+    instruction_id: str,
+    *,
+    reason: str,
+    actor: str = "demo_user",
+    now=None,
 ) -> TradeInstruction:
     instruction = _get_instruction(session, instruction_id)
     _require_action(instruction, Action.CONFIRM)
-    changed_at = now or utc_now()
+    changed_at = ensure_utc(now or utc_now())
     previous = instruction.status
     instruction.status = InstructionStatus.CONFIRMED
     instruction.confirmed_at = changed_at
+    instruction.updated_at = changed_at
     _event(
         instruction,
         EventType.CONFIRMED,
         previous,
         instruction.status,
         actor=actor,
+        detail={"reason": reason},
         created_at=changed_at,
     )
     session.flush()
@@ -244,7 +269,7 @@ def rebuild_instruction(
             TradeInstruction.account_id == old.account_id,
         )
     ) + 1
-    changed_at = now or utc_now()
+    changed_at = ensure_utc(now or utc_now())
     new_id = id_factory(old.signal_id, old.account_id, version)
     # 重建必须创建新版本；旧版本的金额、明细和生成快照属于审计历史，禁止覆盖。
     new = _new_instruction(
@@ -263,6 +288,7 @@ def rebuild_instruction(
     previous = old.status
     old.status = InstructionStatus.REPLACED
     old.replaced_by_id = new.instruction_id
+    old.updated_at = changed_at
     _event(
         old,
         EventType.REBUILT,
@@ -295,7 +321,7 @@ def cancel_instruction(
 ) -> TradeInstruction:
     instruction = _get_instruction(session, instruction_id)
     _require_action(instruction, Action.CANCEL)
-    changed_at = now or utc_now()
+    changed_at = ensure_utc(now or utc_now())
     previous = instruction.status
     if previous is InstructionStatus.EXECUTING:
         target = InstructionStatus.PARTIALLY_CANCELED
@@ -313,6 +339,7 @@ def cancel_instruction(
             item.status = ItemStatus.CANCELED
     instruction.status = target
     instruction.cancel_reason = reason
+    instruction.updated_at = changed_at
     _event(
         instruction,
         EventType.CANCELED,
@@ -351,6 +378,7 @@ def advance_execution(
             current_status=instruction.status.value,
         )
 
+    desired_quantities: list[tuple[TradeInstructionItem, int]] = []
     changed = False
     for item in instruction.items:
         if target == HUNDRED:
@@ -361,12 +389,7 @@ def advance_execution(
         new_quantity = max(item.executed_quantity, desired_quantity)
         if new_quantity != item.executed_quantity:
             changed = True
-            item.executed_quantity = new_quantity
-            item.executed_amount = money(item.reference_price * new_quantity)
-        if item.executed_quantity == item.planned_quantity:
-            item.status = ItemStatus.COMPLETED
-        elif item.executed_quantity > 0:
-            item.status = ItemStatus.PARTIALLY_EXECUTED
+        desired_quantities.append((item, new_quantity))
 
     if not changed:
         raise BusinessError(
@@ -375,12 +398,20 @@ def advance_execution(
             current_status=instruction.status.value,
         )
 
-    changed_at = now or utc_now()
+    changed_at = ensure_utc(now or utc_now())
+    for item, new_quantity in desired_quantities:
+        item.executed_quantity = new_quantity
+        item.executed_amount = money(item.reference_price * new_quantity)
+        if item.executed_quantity == item.planned_quantity:
+            item.status = ItemStatus.COMPLETED
+        elif item.executed_quantity > 0:
+            item.status = ItemStatus.PARTIALLY_EXECUTED
     previous = instruction.status
     completed = all(item.executed_quantity == item.planned_quantity for item in instruction.items)
     instruction.status = InstructionStatus.COMPLETED if completed else InstructionStatus.EXECUTING
     if completed:
         instruction.completed_at = changed_at
+    instruction.updated_at = changed_at
     actual = calculate_execution_progress(instruction.items)
     _event(
         instruction,
@@ -410,10 +441,11 @@ def mark_instruction_error(
             "仅已确认或执行中的指令可注入异常",
             current_status=instruction.status.value,
         )
-    changed_at = now or utc_now()
+    changed_at = ensure_utc(now or utc_now())
     previous = instruction.status
     instruction.status = InstructionStatus.ERROR
     instruction.error_message = message
+    instruction.updated_at = changed_at
     _event(
         instruction,
         EventType.ERROR,
@@ -421,6 +453,41 @@ def mark_instruction_error(
         InstructionStatus.ERROR,
         actor=actor,
         detail={"message": message},
+        created_at=changed_at,
+    )
+    session.flush()
+    return instruction
+
+
+def retry_instruction(
+    session: Session,
+    instruction_id: str,
+    *,
+    reason: str,
+    actor: str = "demo_user",
+    now=None,
+) -> TradeInstruction:
+    instruction = _get_instruction(session, instruction_id)
+    _require_action(instruction, Action.RETRY)
+    changed_at = ensure_utc(now or utc_now())
+    previous_error_message = instruction.error_message
+    previous = instruction.status
+
+    # 当前 MVP 临时规则：缺少真实订单与在途状态时，仅将 ERROR 恢复为 CONFIRMED。
+    # 已成交数量和金额是交易事实，重试不得回退。
+    instruction.status = InstructionStatus.CONFIRMED
+    instruction.error_message = None
+    instruction.updated_at = changed_at
+    _event(
+        instruction,
+        EventType.RETRIED,
+        previous,
+        InstructionStatus.CONFIRMED,
+        actor=actor,
+        detail={
+            "reason": reason,
+            "previous_error_message": previous_error_message,
+        },
         created_at=changed_at,
     )
     session.flush()

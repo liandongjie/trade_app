@@ -80,7 +80,9 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
     accounts = [
         TradeAccount(
             id="ACC-A",
-            name="产品一号",
+            name="产品一号-交易账户A",
+            product_id="PROD-001",
+            product_name="产品一号",
             total_assets=Decimal("10000000.00"),
             cash_reserve_ratio=Decimal("0.050000"),
             holdings_snapshot=[
@@ -93,7 +95,9 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
         ),
         TradeAccount(
             id="ACC-B",
-            name="产品二号",
+            name="产品一号-交易账户B",
+            product_id="PROD-001",
+            product_name="产品一号",
             total_assets=Decimal("6000000.00"),
             cash_reserve_ratio=Decimal("0.100000"),
             holdings_snapshot=[
@@ -106,7 +110,9 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
         ),
         TradeAccount(
             id="ACC-C",
-            name="产品三号",
+            name="产品二号-交易账户C",
+            product_id="PROD-002",
+            product_name="产品二号",
             total_assets=Decimal("20000000.00"),
             cash_reserve_ratio=Decimal("0.150000"),
             holdings_snapshot=[
@@ -177,22 +183,47 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
     )
 
     confirmed = created[("SIG-ALPHA-1", "ACC-B")]
-    confirm_instruction(session, confirmed.instruction_id, now=start + timedelta(hours=9, minutes=42))
+    confirm_instruction(
+        session,
+        confirmed.instruction_id,
+        reason="固定场景确认指令",
+        now=start + timedelta(hours=9, minutes=42),
+    )
 
     executing = created[("SIG-ALPHA-2", "ACC-A")]
-    confirm_instruction(session, executing.instruction_id, now=start + timedelta(hours=10, minutes=18))
+    confirm_instruction(
+        session,
+        executing.instruction_id,
+        reason="固定场景开始执行",
+        now=start + timedelta(hours=10, minutes=18),
+    )
     advance_execution(session, executing.instruction_id, target_progress=Decimal("40"), now=start + timedelta(hours=10, minutes=25))
 
     completed = created[("SIG-ALPHA-2", "ACC-B")]
-    confirm_instruction(session, completed.instruction_id, now=start + timedelta(hours=10, minutes=18))
+    confirm_instruction(
+        session,
+        completed.instruction_id,
+        reason="固定场景完成前确认",
+        now=start + timedelta(hours=10, minutes=18),
+    )
     advance_execution(session, completed.instruction_id, target_progress=Decimal("100"), now=start + timedelta(hours=10, minutes=30))
 
     failed = created[("SIG-DEF-1", "ACC-A")]
-    confirm_instruction(session, failed.instruction_id, now=start + timedelta(hours=11, minutes=3))
+    confirm_instruction(
+        session,
+        failed.instruction_id,
+        reason="固定场景异常前确认",
+        now=start + timedelta(hours=11, minutes=3),
+    )
     mark_instruction_error(session, failed.instruction_id, message="模拟下游拒绝", now=start + timedelta(hours=11, minutes=5))
 
     partial = created[("SIG-DEF-1", "ACC-B")]
-    confirm_instruction(session, partial.instruction_id, now=start + timedelta(hours=11, minutes=3))
+    confirm_instruction(
+        session,
+        partial.instruction_id,
+        reason="固定场景部分成交前确认",
+        now=start + timedelta(hours=11, minutes=3),
+    )
     advance_execution(session, partial.instruction_id, target_progress=Decimal("40"), now=start + timedelta(hours=11, minutes=8))
     cancel_instruction(session, partial.instruction_id, reason="演示部分成交后取消", now=start + timedelta(hours=11, minutes=10))
 
@@ -212,4 +243,3 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
         "status_counts": status_counts,
         "rebuild_chain": [created[("SIG-ALPHA-1", "ACC-A")].instruction_id, rebuilt.instruction_id],
     }
-

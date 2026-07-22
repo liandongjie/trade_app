@@ -46,6 +46,8 @@ class TradeAccount(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    product_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    product_name: Mapped[str] = mapped_column(String(128), nullable=False)
     total_assets: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     cash_reserve_ratio: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     holdings_snapshot: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
@@ -95,6 +97,7 @@ class TradeInstruction(Base):
         Enum(InstructionStatus, native_enum=False, length=32), nullable=False, index=True
     )
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancel_reason: Mapped[str | None] = mapped_column(Text)
@@ -154,4 +157,3 @@ class InstructionEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     instruction: Mapped[TradeInstruction] = relationship(back_populates="events")
-
