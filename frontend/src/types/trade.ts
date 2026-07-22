@@ -1,0 +1,173 @@
+export type DecimalString = string
+export type IsoDateTimeString = string
+
+export type InstructionStatus =
+  | 'PENDING_CONFIRM'
+  | 'CONFIRMED'
+  | 'EXECUTING'
+  | 'COMPLETED'
+  | 'CANCELED'
+  | 'PARTIALLY_CANCELED'
+  | 'REPLACED'
+  | 'ERROR'
+
+export type InstructionItemStatus =
+  | 'PENDING'
+  | 'PARTIALLY_EXECUTED'
+  | 'COMPLETED'
+  | 'CANCELED'
+  | 'PARTIALLY_CANCELED'
+
+export type InstructionEventType =
+  | 'GENERATED'
+  | 'CONFIRMED'
+  | 'REBUILT'
+  | 'CANCELED'
+  | 'EXECUTION_ADVANCED'
+  | 'COMPLETED'
+  | 'ERROR'
+
+export type InstructionAction =
+  | 'confirm'
+  | 'rebuild'
+  | 'cancel'
+  | 'advance_execution'
+  | 'detail'
+
+export interface HealthResponse {
+  status: string
+  app_env: string
+  demo_mode: boolean
+}
+
+export interface DashboardSummary {
+  today_signal_count: number
+  instruction_counts: Record<InstructionStatus, number>
+}
+
+export interface Strategy {
+  id: string
+  name: string
+  enabled: boolean
+  created_at: IsoDateTimeString
+}
+
+export interface HoldingSnapshot {
+  symbol: string
+  symbol_name: string
+  quantity: number
+  reference_price: DecimalString
+}
+
+export type AccountConstraints = {
+  max_single_symbol_weight?: DecimalString
+} & Record<string, unknown>
+
+export interface TradeAccount {
+  id: string
+  name: string
+  total_assets: DecimalString
+  cash_reserve_ratio: DecimalString
+  holdings: HoldingSnapshot[]
+  constraints: AccountConstraints
+  enabled: boolean
+  created_at: IsoDateTimeString
+}
+
+export interface SignalWeight {
+  symbol: string
+  symbol_name: string
+  target_weight: DecimalString
+  reference_price: DecimalString
+}
+
+export interface StrategySignal {
+  id: string
+  strategy_id: string
+  strategy_name: string
+  signal_time: IsoDateTimeString
+  weights: SignalWeight[]
+  created_at: IsoDateTimeString
+}
+
+export interface InstructionSummary {
+  instruction_id: string
+  strategy_id: string
+  strategy_name: string
+  signal_id: string
+  signal_time: IsoDateTimeString
+  account_id: string
+  account_name: string
+  version: number
+  rebuild_from_id: string | null
+  replaced_by_id: string | null
+  target_market_value: DecimalString
+  planned_buy_amount: DecimalString
+  planned_sell_amount: DecimalString
+  amount_diff: DecimalString
+  status: InstructionStatus
+  execution_progress: DecimalString
+  generated_at: IsoDateTimeString
+  confirmed_at: IsoDateTimeString | null
+  completed_at: IsoDateTimeString | null
+  cancel_reason: string | null
+  error_message: string | null
+  allowed_actions: InstructionAction[]
+}
+
+export interface GenerationContext {
+  total_assets: DecimalString
+  cash_reserve_ratio: DecimalString
+  holdings: HoldingSnapshot[]
+  constraints: AccountConstraints
+}
+
+export interface InstructionItem {
+  id: number
+  symbol: string
+  symbol_name: string
+  side: 'BUY' | 'SELL'
+  planned_quantity: number
+  executed_quantity: number
+  remaining_quantity: number
+  reference_price: DecimalString
+  planned_amount: DecimalString
+  executed_amount: DecimalString
+  status: InstructionItemStatus
+}
+
+export interface InstructionEvent {
+  id: number
+  event_type: InstructionEventType
+  from_status: InstructionStatus | null
+  to_status: InstructionStatus
+  actor: string
+  detail: Record<string, unknown>
+  created_at: IsoDateTimeString
+}
+
+export interface InstructionVersion {
+  instruction_id: string
+  version: number
+  status: InstructionStatus
+  rebuild_from_id: string | null
+  replaced_by_id: string | null
+}
+
+export interface InstructionDetail extends InstructionSummary {
+  generation_context: GenerationContext
+  items: InstructionItem[]
+  events: InstructionEvent[]
+  version_chain: InstructionVersion[]
+}
+
+export interface InstructionFilters {
+  strategy_id?: string
+  account_id?: string
+  status?: InstructionStatus
+  instruction_id?: string
+  start_time?: string
+  end_time?: string
+  include_history: boolean
+}
+
