@@ -89,6 +89,7 @@ function reset() {
             v-model="form.accountId"
             clearable
             filterable
+            popper-class="account-select-dropdown"
             placeholder="按产品或账户搜索"
             :filter-method="filterAccounts"
             @clear="accountKeyword = ''"

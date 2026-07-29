@@ -137,7 +137,7 @@ watch(
             </template>
 
             <el-table class="instruction-table" :data="signal.instructions" stripe table-layout="fixed">
-              <el-table-column label="产品 / 交易账户" width="150">
+              <el-table-column label="产品 / 交易账户" min-width="142">
                 <template #default="scope">
                   <div class="identity-cell" :title="`产品 ID：${scope.row.product_id}`">
                     <strong>{{ scope.row.product_name }}</strong>
@@ -145,20 +145,22 @@ watch(
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="指令 ID" width="95" show-overflow-tooltip>
+              <el-table-column label="指令 ID" min-width="166">
                 <template #default="scope">
-                  <span class="instruction-id-cell">{{ scope.row.instruction_id }}</span>
+                  <span class="instruction-id-cell" :title="scope.row.instruction_id">
+                    {{ scope.row.instruction_id }}
+                  </span>
                 </template>
               </el-table-column>
-              <el-table-column label="创建时间" width="106">
+              <el-table-column label="创建时间" width="96">
                 <template #default="scope">
                   <span class="compact-datetime">{{ formatBusinessDateTime(scope.row.generated_at) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="目标市值" width="110" align="right">
+              <el-table-column label="目标市值" width="102" align="right">
                 <template #default="scope">{{ formatMoney(scope.row.target_market_value) }}</template>
               </el-table-column>
-              <el-table-column label="买/卖金额" width="120" align="right">
+              <el-table-column label="买/卖金额" min-width="112" align="right">
                 <template #default="scope">
                   <div class="direction-values">
                     <span><b class="side-buy">买</b>{{ formatMoney(scope.row.planned_buy_amount) }}</span>
@@ -166,7 +168,7 @@ watch(
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="买/卖换手" width="86" align="right">
+              <el-table-column label="买/卖换手" width="78" align="right">
                 <template #default="scope">
                   <div class="direction-values">
                     <span><b class="side-buy">买</b>{{ formatPercent(scope.row.buy_turnover) }}</span>
@@ -174,7 +176,7 @@ watch(
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="Diff" width="105">
+              <el-table-column label="Diff" min-width="90">
                 <template #default="scope">
                   <span
                     class="diff-text"
@@ -185,7 +187,7 @@ watch(
                   </span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="100" align="center">
+              <el-table-column label="操作" width="118" align="center">
                 <template #default="scope">
                   <div v-if="traderActions(scope.row).length" class="action-buttons">
                     <el-button
@@ -202,14 +204,14 @@ watch(
                   <span v-else>—</span>
                 </template>
               </el-table-column>
-              <el-table-column label="状态" width="120">
+              <el-table-column label="状态" width="110">
                 <template #default="scope">
                   <el-tag :type="statusMeta(scope.row.status).tone" effect="light" size="small">
                     {{ statusMeta(scope.row.status).label }}
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="买/卖进度" width="140">
+              <el-table-column label="买/卖进度" min-width="132">
                 <template #default="scope">
                   <div class="direction-progress-stack">
                     <div class="direction-progress-row">
@@ -231,12 +233,12 @@ watch(
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="更新时间" width="106">
+              <el-table-column label="更新时间" width="96">
                 <template #default="scope">
                   <span class="compact-datetime">{{ formatBusinessDateTime(scope.row.updated_at) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="详情" width="50" align="center">
+              <el-table-column label="详情" width="46" align="center">
                 <template #default="scope">
                   <el-button link type="primary" size="small" @click="emit('detail', scope.row.instruction_id)">详情</el-button>
                 </template>
