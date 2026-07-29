@@ -5,12 +5,14 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class ReasonRequest(BaseModel):
-    reason: str = Field(min_length=1, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("reason", mode="before")
     @classmethod
     def strip_reason(cls, value):
-        return value.strip() if isinstance(value, str) else value
+        if not isinstance(value, str):
+            return value
+        return value.strip() or None
 
 
 class AdvanceExecutionRequest(BaseModel):

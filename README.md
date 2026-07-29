@@ -31,21 +31,23 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/dashboard/summary
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/instructions
 ```
 
-确认、重建、取消和异常重试均使用 `/api/v1/instructions/{instruction_id}/...`，四种交易员操作都必须提交原因：
+确认、重建、取消和异常重试均使用 `/api/v1/instructions/{instruction_id}/...`。操作备注选填；有备注时请求体为：
 
 ```json
-{"reason": "演示原因"}
+{"reason": "演示备注"}
 ```
+
+无备注时可以不发送请求体，也可以发送 `{}`、JSON `null` 或 `{"reason": null}`。空字符串和纯空格会按无备注处理；非空备注会去除首尾空格，最长 500 字符。
 
 PowerShell 示例：
 
 ```powershell
 $instructionId = "INS-DEMO-ALPHA-1-A-V2"
-$reasonBody = @{ reason = "核对完成，同意执行" } | ConvertTo-Json
-Invoke-RestMethod -Method Post -ContentType "application/json" -Body $reasonBody "http://127.0.0.1:8000/api/v1/instructions/$instructionId/confirm"
-Invoke-RestMethod -Method Post -ContentType "application/json" -Body $reasonBody "http://127.0.0.1:8000/api/v1/instructions/$instructionId/rebuild"
-Invoke-RestMethod -Method Post -ContentType "application/json" -Body $reasonBody "http://127.0.0.1:8000/api/v1/instructions/$instructionId/cancel"
-Invoke-RestMethod -Method Post -ContentType "application/json" -Body $reasonBody "http://127.0.0.1:8000/api/v1/instructions/$instructionId/retry"
+$remarkBody = @{ reason = "核对完成，同意执行" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -ContentType "application/json" -Body $remarkBody "http://127.0.0.1:8000/api/v1/instructions/$instructionId/confirm"
+
+# 无备注也可以直接调用
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/v1/instructions/$instructionId/confirm"
 ```
 
 异常重试采用当前 MVP 临时规则 `ERROR → CONFIRMED`：保留已成交数量和金额，清除当前错误，并在 `RETRIED` 事件中保留原错误。由于本项目没有真实订单、在途订单和成交后持仓同步，已经部分成交的异常指令暂不允许直接重建，以避免重复交易。
@@ -58,7 +60,7 @@ Invoke-RestMethod -Method Post -ContentType "application/json" -Body $reasonBody
 
 当 `DEMO_MODE=false` 时，模拟信号、固定场景、重置和执行推进接口返回 403。
 
-事件中的 `actor=demo_user` 只是本地演示值。生产系统必须从真实登录身份取得交易员操作人；本 MVP 不临时扩展用户或权限体系。
+`instruction_events` 是当前 MVP 的指令业务行为日志，只记录成功的业务状态变化。有备注时写入 `detail.reason`，无备注时省略该键。事件中的 `actor=demo_user` 只是本地演示值；生产系统必须从真实登录身份取得交易员操作人。本轮不扩展用户或权限体系，当前行为日志也尚未覆盖失败操作、IP、请求 ID 和权限拒绝等完整安全审计信息。
 
 ## 测试
 

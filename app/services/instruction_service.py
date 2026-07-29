@@ -103,6 +103,12 @@ def _event(
     )
 
 
+def _detail_with_reason(reason: str | None, **detail) -> dict:
+    if reason is not None:
+        detail["reason"] = reason
+    return detail
+
+
 def _generation_context(account: TradeAccount) -> dict:
     # 快照必须深拷贝为纯 JSON 数据，后续账户变化不能污染历史指令。
     return {
@@ -220,7 +226,7 @@ def confirm_instruction(
     session: Session,
     instruction_id: str,
     *,
-    reason: str,
+    reason: str | None = None,
     actor: str = "demo_user",
     now=None,
 ) -> TradeInstruction:
@@ -237,7 +243,7 @@ def confirm_instruction(
         previous,
         instruction.status,
         actor=actor,
-        detail={"reason": reason},
+        detail=_detail_with_reason(reason),
         created_at=changed_at,
     )
     session.flush()
@@ -248,7 +254,7 @@ def rebuild_instruction(
     session: Session,
     instruction_id: str,
     *,
-    reason: str,
+    reason: str | None = None,
     actor: str = "demo_user",
     now=None,
     id_factory: InstructionIdFactory = _default_instruction_id,
@@ -295,7 +301,7 @@ def rebuild_instruction(
         previous,
         InstructionStatus.REPLACED,
         actor=actor,
-        detail={"reason": reason, "replaced_by_id": new.instruction_id},
+        detail=_detail_with_reason(reason, replaced_by_id=new.instruction_id),
         created_at=changed_at,
     )
     _event(
@@ -304,7 +310,7 @@ def rebuild_instruction(
         None,
         InstructionStatus.PENDING_CONFIRM,
         actor=actor,
-        detail={"reason": reason, "rebuild_from_id": old.instruction_id},
+        detail=_detail_with_reason(reason, rebuild_from_id=old.instruction_id),
         created_at=changed_at,
     )
     session.flush()
@@ -315,7 +321,7 @@ def cancel_instruction(
     session: Session,
     instruction_id: str,
     *,
-    reason: str,
+    reason: str | None = None,
     actor: str = "demo_user",
     now=None,
 ) -> TradeInstruction:
@@ -346,7 +352,7 @@ def cancel_instruction(
         previous,
         target,
         actor=actor,
-        detail={"reason": reason},
+        detail=_detail_with_reason(reason),
         created_at=changed_at,
     )
     session.flush()
@@ -463,7 +469,7 @@ def retry_instruction(
     session: Session,
     instruction_id: str,
     *,
-    reason: str,
+    reason: str | None = None,
     actor: str = "demo_user",
     now=None,
 ) -> TradeInstruction:
@@ -484,10 +490,9 @@ def retry_instruction(
         previous,
         InstructionStatus.CONFIRMED,
         actor=actor,
-        detail={
-            "reason": reason,
-            "previous_error_message": previous_error_message,
-        },
+        detail=_detail_with_reason(
+            reason, previous_error_message=previous_error_message
+        ),
         created_at=changed_at,
     )
     session.flush()

@@ -110,7 +110,7 @@ export function eventDetailText(detail: Record<string, unknown>): string {
 
 function detailKeyLabel(key: string): string {
   return {
-    reason: '原因',
+    reason: '备注',
     message: '说明',
     actual_progress: '实际进度',
     requested_progress: '目标进度',

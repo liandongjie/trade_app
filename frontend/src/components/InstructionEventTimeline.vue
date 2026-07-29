@@ -28,6 +28,5 @@ defineProps<{ events: InstructionEvent[] }>()
       </div>
     </el-timeline-item>
   </el-timeline>
-  <el-empty v-else description="暂无事件记录" :image-size="70" />
+  <el-empty v-else description="暂无行为日志" :image-size="70" />
 </template>
-

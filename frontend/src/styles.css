@@ -37,7 +37,17 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
 .filter-grid { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 0 14px; }
 .filter-grid .el-select, .filter-grid .el-date-editor { width: 100%; }
 .filter-actions { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #eef1f5; padding-top: 14px; }
+.common-filter-grid { grid-template-columns: repeat(3, minmax(180px, 1fr)); }
+.advanced-filter-grid { grid-template-columns: repeat(4, minmax(150px, 1fr)); }
+.advanced-filter-collapse { margin-top: 2px; border-top: 1px solid #eef1f5; border-bottom: 0; }
+.advanced-filter-collapse .el-collapse-item__header { height: 42px; color: #53647d; font-weight: 600; }
+.advanced-filter-collapse .el-collapse-item__wrap { border-bottom: 0; }
+.advanced-filter-collapse .el-collapse-item__content { padding-bottom: 2px; }
+.filter-actions-end { justify-content: flex-end; }
 .filter-buttons { display: flex; gap: 8px; }
+.account-option { display: grid; gap: 2px; line-height: 1.25; }
+.account-option strong { color: #263958; font-size: 13px; }
+.account-option small { color: #7b8797; }
 
 .section-heading, .strategy-heading, .drawer-heading, .event-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .section-heading { margin-bottom: 16px; }
@@ -55,17 +65,24 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
 .identity-cell { display: grid; gap: 3px; line-height: 1.25; }
 .identity-cell strong { overflow: hidden; color: #263958; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .identity-cell small { overflow: hidden; color: #7b8797; text-overflow: ellipsis; white-space: nowrap; }
+.instruction-table .el-table__cell { padding: 6px 0; }
+.instruction-table .cell { padding: 0 5px; font-size: 12px; }
+.instruction-table .identity-cell strong,
+.instruction-table .identity-cell small { overflow: visible; text-overflow: clip; white-space: normal; word-break: break-word; }
+.instruction-id-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact-datetime { color: #53647d; font-size: 11px; line-height: 1.35; white-space: normal; }
 .direction-values { display: grid; gap: 5px; }
-.direction-values span { white-space: nowrap; }
-.direction-values b { display: inline-block; width: 24px; text-align: left; }
+.direction-values span { font-size: 11px; white-space: nowrap; }
+.direction-values b { display: inline-block; width: 18px; text-align: left; }
 .direction-progress-stack { display: grid; gap: 6px; }
-.direction-progress-row { display: grid; grid-template-columns: 18px minmax(74px, 1fr) 54px; gap: 6px; align-items: center; }
+.direction-progress-row { display: grid; grid-template-columns: 16px minmax(36px, 1fr) 42px; gap: 4px; align-items: center; }
 .direction-progress-row > span { color: #475975; font-size: 12px; text-align: right; }
 .direction-progress-row .no-direction-plan { grid-column: 2 / 4; text-align: left; }
 .detail-direction-progress { max-width: 460px; }
-.action-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; }
+.action-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 3px; }
 .action-buttons .el-button + .el-button { margin-left: 0; }
-.diff-text { font-weight: 600; white-space: nowrap; }
+.action-buttons .el-button { padding: 2px; }
+.diff-text { font-size: 11px; font-weight: 600; line-height: 1.35; white-space: normal; }
 .diff-buy, .side-buy { color: #c84b4b; } .diff-sell, .side-sell { color: #21835a; } .diff-flat { color: #65748b; }
 
 .drawer-heading { width: 100%; padding-right: 22px; }
@@ -87,8 +104,13 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
 .version-links { color: #7b8796; font-size: 12px; line-height: 1.7; }
 .action-summary { margin-bottom: 18px; }
 .action-form { margin-top: 4px; }
+.remark-help { display: flex; justify-content: space-between; width: 100%; color: #7b8797; font-size: 12px; }
+.remark-count-error { color: #d54848; }
 
 @media (max-width: 1450px) {
+  .console-page { width: calc(100% - 24px); }
   .summary-grid { grid-template-columns: repeat(4, 1fr); }
   .filter-grid { grid-template-columns: repeat(3, 1fr); }
+  .advanced-filter-grid { grid-template-columns: repeat(4, minmax(150px, 1fr)); }
+  .instruction-section { padding: 14px; }
 }

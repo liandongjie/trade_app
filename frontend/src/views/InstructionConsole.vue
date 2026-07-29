@@ -65,8 +65,13 @@ const actionLabels: Record<TraderInstructionAction, string> = {
   retry: '重试',
 }
 const actionTitle = computed(() => `${actionLabels[actionKind.value]}交易指令`)
-const canSubmitAction = computed(
-  () => actionReason.value.trim().length > 0 && actionReason.value.trim().length <= 500,
+const actionReasonLength = computed(() => actionReason.value.trim().length)
+const actionReasonTooLong = computed(() => actionReasonLength.value > 500)
+const canSubmitAction = computed(() => !actionReasonTooLong.value)
+const actionRemarkSuggestion = computed(() =>
+  actionKind.value === 'rebuild' || actionKind.value === 'cancel'
+    ? '建议填写原因，便于后续审计。'
+    : '',
 )
 
 let pageController: AbortController | null = null
@@ -170,18 +175,18 @@ function openAction(instruction: InstructionSummary, action: TraderInstructionAc
 async function submitAction() {
   const target = actionTarget.value
   const reason = actionReason.value.trim()
-  if (!target || !reason || reason.length > 500 || actionSubmitting.value) return
+  if (!target || reason.length > 500 || actionSubmitting.value) return
 
   actionSubmitting.value = true
   actionError.value = ''
   try {
-    const requests: Record<TraderInstructionAction, (id: string, value: string) => Promise<unknown>> = {
+    const requests: Record<TraderInstructionAction, (id: string, value?: string) => Promise<unknown>> = {
       confirm: confirmInstruction,
       rebuild: rebuildInstruction,
       cancel: cancelInstruction,
       retry: retryInstruction,
     }
-    await requests[actionKind.value](target.instruction_id, reason)
+    await requests[actionKind.value](target.instruction_id, reason || undefined)
     const refreshDetailId =
       drawerVisible.value && detailInstructionId.value === target.instruction_id
         ? target.instruction_id
@@ -308,16 +313,18 @@ onBeforeUnmount(() => {
         <el-descriptions-item label="操作名称">{{ actionLabels[actionKind] }}</el-descriptions-item>
       </el-descriptions>
       <el-form label-position="top" class="action-form" @submit.prevent="submitAction">
-        <el-form-item label="操作原因" required>
+        <el-form-item label="备注（选填）" :error="actionReasonTooLong ? '备注不能超过 500 个字符' : ''">
           <el-input
             v-model="actionReason"
             type="textarea"
             :rows="4"
-            maxlength="500"
-            show-word-limit
-            placeholder="请输入本次操作原因"
+            placeholder="可填写本次操作备注"
             :disabled="actionSubmitting"
           />
+          <div class="remark-help">
+            <span>{{ actionRemarkSuggestion }}</span>
+            <span :class="{ 'remark-count-error': actionReasonTooLong }">{{ actionReasonLength }}/500</span>
+          </div>
         </el-form-item>
       </el-form>
       <el-alert v-if="actionError" :title="actionError" type="error" show-icon :closable="false" />

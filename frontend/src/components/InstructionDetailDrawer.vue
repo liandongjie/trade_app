@@ -114,7 +114,7 @@ const sideText = (side: 'BUY' | 'SELL') => sideLabel[side]
                 </div>
               </div>
             </el-descriptions-item>
-            <el-descriptions-item label="生成时间">{{ formatBusinessDateTime(detail.generated_at) }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ formatBusinessDateTime(detail.generated_at) }}</el-descriptions-item>
             <el-descriptions-item label="更新时间">{{ formatBusinessDateTime(detail.updated_at) }}</el-descriptions-item>
             <el-descriptions-item label="确认时间">{{ formatBusinessDateTime(detail.confirmed_at) }}</el-descriptions-item>
             <el-descriptions-item label="完成时间">{{ formatBusinessDateTime(detail.completed_at) }}</el-descriptions-item>
@@ -157,7 +157,7 @@ const sideText = (side: 'BUY' | 'SELL') => sideLabel[side]
           <InstructionContextPanel :context="detail.generation_context" />
         </el-tab-pane>
 
-        <el-tab-pane label="事件记录" name="events">
+        <el-tab-pane label="行为日志" name="events">
           <InstructionEventTimeline :events="detail.events" />
         </el-tab-pane>
 

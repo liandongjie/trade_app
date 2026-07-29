@@ -154,13 +154,57 @@ def test_retry_preserves_execution_and_historic_error(fixed_client):
         ("INS-DEMO-DEF-1-A-V1", "retry"),
     ],
 )
-@pytest.mark.parametrize("payload", [None, {"reason": "   "}, {"reason": "x" * 501}])
-def test_all_trader_actions_require_valid_reason_without_updating(
-    fixed_client, instruction_id, action, payload
+@pytest.mark.parametrize(
+    ("body_kind", "payload"),
+    [
+        ("none", None),
+        ("json", None),
+        ("json", {}),
+        ("json", {"reason": None}),
+        ("json", {"reason": ""}),
+        ("json", {"reason": "   "}),
+    ],
+)
+def test_all_trader_actions_allow_missing_or_empty_reason(
+    fixed_client, instruction_id, action, body_kind, payload
+):
+    url = f"/api/v1/instructions/{instruction_id}/{action}"
+    response = fixed_client.post(url) if body_kind == "none" else fixed_client.post(url, json=payload)
+    assert response.status_code == 200, response.text
+
+    result_id = response.json()["instruction_id"]
+    detail = fixed_client.get(f"/api/v1/instructions/{result_id}").json()
+    event_detail = detail["events"][-1]["detail"]
+    assert "reason" not in event_detail
+    if action in {"confirm", "cancel"}:
+        assert event_detail == {}
+    elif action == "rebuild":
+        assert event_detail == {"rebuild_from_id": instruction_id}
+        old = fixed_client.get(f"/api/v1/instructions/{instruction_id}").json()
+        assert old["events"][-1]["detail"] == {"replaced_by_id": result_id}
+    else:
+        assert event_detail == {"previous_error_message": "模拟下游拒绝"}
+    if action == "cancel":
+        assert detail["cancel_reason"] is None
+
+
+@pytest.mark.parametrize(
+    ("instruction_id", "action"),
+    [
+        ("INS-DEMO-ALPHA-1-A-V2", "confirm"),
+        ("INS-DEMO-ALPHA-1-A-V2", "rebuild"),
+        ("INS-DEMO-ALPHA-1-A-V2", "cancel"),
+        ("INS-DEMO-DEF-1-A-V1", "retry"),
+    ],
+)
+def test_all_trader_actions_reject_overlong_reason_without_updating(
+    fixed_client, instruction_id, action
 ):
     before = fixed_client.get(f"/api/v1/instructions/{instruction_id}").json()
-    url = f"/api/v1/instructions/{instruction_id}/{action}"
-    response = fixed_client.post(url) if payload is None else fixed_client.post(url, json=payload)
+    response = fixed_client.post(
+        f"/api/v1/instructions/{instruction_id}/{action}",
+        json={"reason": "x" * 501},
+    )
     assert response.status_code == 422
     assert fixed_client.get(f"/api/v1/instructions/{instruction_id}").json() == before
 

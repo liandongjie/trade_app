@@ -123,45 +123,49 @@ def build_router(database: Database, settings: Settings) -> APIRouter:
     @router.post("/instructions/{instruction_id}/confirm")
     def confirm(
         instruction_id: str,
-        payload: ReasonRequest,
+        payload: ReasonRequest | None = None,
         session: Session = Depends(get_session),
     ) -> dict:
         # 路由只负责开启事务；状态、明细和事件必须整体成功或整体回滚。
         with session.begin():
             instruction = confirm_instruction(
-                session, instruction_id, reason=payload.reason
+                session, instruction_id, reason=payload.reason if payload else None
             )
         return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
 
     @router.post("/instructions/{instruction_id}/rebuild")
     def rebuild(
         instruction_id: str,
-        payload: ReasonRequest,
+        payload: ReasonRequest | None = None,
         session: Session = Depends(get_session),
     ) -> dict:
         with session.begin():
-            instruction = rebuild_instruction(session, instruction_id, reason=payload.reason)
+            instruction = rebuild_instruction(
+                session, instruction_id, reason=payload.reason if payload else None
+            )
         return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
 
     @router.post("/instructions/{instruction_id}/cancel")
     def cancel(
         instruction_id: str,
-        payload: ReasonRequest,
+        payload: ReasonRequest | None = None,
         session: Session = Depends(get_session),
     ) -> dict:
         with session.begin():
-            instruction = cancel_instruction(session, instruction_id, reason=payload.reason)
+            instruction = cancel_instruction(
+                session, instruction_id, reason=payload.reason if payload else None
+            )
         return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
 
     @router.post("/instructions/{instruction_id}/retry")
     def retry(
         instruction_id: str,
-        payload: ReasonRequest,
+        payload: ReasonRequest | None = None,
         session: Session = Depends(get_session),
     ) -> dict:
         with session.begin():
             instruction = retry_instruction(
-                session, instruction_id, reason=payload.reason
+                session, instruction_id, reason=payload.reason if payload else None
             )
         return serialize_instruction(instruction, settings.business_timezone, settings.demo_mode)
 

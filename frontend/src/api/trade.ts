@@ -46,14 +46,19 @@ export const getInstructionDetail = (instructionId: string, signal?: AbortSignal
 const actionPath = (instructionId: string, action: string) =>
   `/instructions/${encodeURIComponent(instructionId)}/${action}`
 
-export const confirmInstruction = (instructionId: string, reason: string) =>
-  postJson<InstructionSummary>(actionPath(instructionId, 'confirm'), { reason })
+const actionBody = (reason?: string) => {
+  const normalized = reason?.trim()
+  return normalized ? { reason: normalized } : {}
+}
 
-export const rebuildInstruction = (instructionId: string, reason: string) =>
-  postJson<InstructionSummary>(actionPath(instructionId, 'rebuild'), { reason })
+export const confirmInstruction = (instructionId: string, reason?: string) =>
+  postJson<InstructionSummary>(actionPath(instructionId, 'confirm'), actionBody(reason))
 
-export const cancelInstruction = (instructionId: string, reason: string) =>
-  postJson<InstructionSummary>(actionPath(instructionId, 'cancel'), { reason })
+export const rebuildInstruction = (instructionId: string, reason?: string) =>
+  postJson<InstructionSummary>(actionPath(instructionId, 'rebuild'), actionBody(reason))
 
-export const retryInstruction = (instructionId: string, reason: string) =>
-  postJson<InstructionSummary>(actionPath(instructionId, 'retry'), { reason })
+export const cancelInstruction = (instructionId: string, reason?: string) =>
+  postJson<InstructionSummary>(actionPath(instructionId, 'cancel'), actionBody(reason))
+
+export const retryInstruction = (instructionId: string, reason?: string) =>
+  postJson<InstructionSummary>(actionPath(instructionId, 'retry'), actionBody(reason))
