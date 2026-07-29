@@ -45,44 +45,54 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
 .advanced-filter-collapse .el-collapse-item__content { padding-bottom: 2px; }
 .filter-actions-end { justify-content: flex-end; }
 .filter-buttons { display: flex; gap: 8px; }
-.account-option { display: grid; gap: 2px; line-height: 1.25; }
-.account-option strong { color: #263958; font-size: 13px; }
-.account-option small { color: #7b8797; }
+.account-select-dropdown .el-select-dropdown__item { display: flex; align-items: center; min-height: 52px; height: auto; padding: 8px 12px; border-bottom: 1px solid #eef2f7; line-height: normal; }
+.account-select-dropdown .el-select-dropdown__item:last-child { border-bottom: 0; }
+.account-select-dropdown .el-select-dropdown__item.is-hovering { background: #f3f7fc; }
+.account-select-dropdown .el-select-dropdown__item.is-selected { background: #edf4fd; color: inherit; }
+.account-option { display: grid; gap: 4px; width: 100%; line-height: 1.3; }
+.account-option strong { color: #263958; font-size: 14px; font-weight: 600; }
+.account-option small { color: #718096; font-size: 13px; }
 
 .section-heading, .strategy-heading, .drawer-heading, .event-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .section-heading { margin-bottom: 16px; }
 .section-heading h2, .drawer-heading h2 { margin-bottom: 0; font-size: 21px; }
 .result-count { color: #6e7d91; font-size: 13px; }
 .instruction-content { min-height: 160px; }
-.strategy-block + .strategy-block { margin-top: 22px; }
-.strategy-heading { margin-bottom: 10px; padding: 10px 12px; border-left: 4px solid #2f6fca; background: #f7f9fc; }
-.strategy-heading h3 { margin-bottom: 3px; font-size: 17px; }
-.strategy-heading span { color: #7b8797; font-size: 12px; }
-.signal-title { display: flex; align-items: center; gap: 14px; width: 100%; }
+.strategy-block + .strategy-block { margin-top: 26px; }
+.strategy-heading { margin-bottom: 12px; padding: 11px 13px; border-left: 4px solid #2f6fca; background: #f7f9fc; }
+.strategy-heading h3 { margin-bottom: 4px; font-size: 16px; }
+.strategy-heading span { color: #7b8797; font-size: 13px; }
+.signal-title { display: flex; align-items: center; gap: 14px; width: 100%; font-size: 14px; }
 .signal-title > span { color: #6d7a8c; font-size: 13px; }
 .progress-cell, .detail-progress { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
 .progress-cell span, .detail-progress span { min-width: 45px; color: #475975; font-size: 12px; text-align: right; }
 .identity-cell { display: grid; gap: 3px; line-height: 1.25; }
 .identity-cell strong { overflow: hidden; color: #263958; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .identity-cell small { overflow: hidden; color: #7b8797; text-overflow: ellipsis; white-space: nowrap; }
-.instruction-table .el-table__cell { padding: 6px 0; }
-.instruction-table .cell { padding: 0 5px; font-size: 12px; }
+.instruction-table .el-table__header th.el-table__cell { color: #53647d; font-size: 13px; font-weight: 600; }
+.instruction-table .el-table__cell { padding: 9px 0; }
+.instruction-table .cell { padding: 0 5px; font-size: 14px; line-height: 1.4; }
 .instruction-table .identity-cell strong,
 .instruction-table .identity-cell small { overflow: visible; text-overflow: clip; white-space: normal; word-break: break-word; }
-.instruction-id-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compact-datetime { color: #53647d; font-size: 11px; line-height: 1.35; white-space: normal; }
-.direction-values { display: grid; gap: 5px; }
-.direction-values span { font-size: 11px; white-space: nowrap; }
+.instruction-table .identity-cell { gap: 4px; }
+.instruction-table .identity-cell strong { font-size: 14px; font-weight: 600; }
+.instruction-table .identity-cell small { font-size: 13px; line-height: 1.35; }
+.instruction-id-cell { display: block; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: normal; word-break: normal; }
+.compact-datetime { color: #53647d; font-size: 12.5px; line-height: 1.45; white-space: normal; }
+.direction-values { display: grid; gap: 6px; line-height: 1.4; }
+.direction-values span { font-size: 13px; white-space: nowrap; }
 .direction-values b { display: inline-block; width: 18px; text-align: left; }
-.direction-progress-stack { display: grid; gap: 6px; }
+.direction-progress-stack { display: grid; gap: 7px; }
 .direction-progress-row { display: grid; grid-template-columns: 16px minmax(36px, 1fr) 42px; gap: 4px; align-items: center; }
-.direction-progress-row > span { color: #475975; font-size: 12px; text-align: right; }
+.direction-progress-row > span { color: #475975; font-size: 13px; text-align: right; }
 .direction-progress-row .no-direction-plan { grid-column: 2 / 4; text-align: left; }
 .detail-direction-progress { max-width: 460px; }
 .action-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 3px; }
 .action-buttons .el-button + .el-button { margin-left: 0; }
-.action-buttons .el-button { padding: 2px; }
-.diff-text { font-size: 11px; font-weight: 600; line-height: 1.35; white-space: normal; }
+.action-buttons .el-button { padding: 3px; font-size: 13px; white-space: nowrap; }
+.instruction-table .el-tag { font-size: 13px; white-space: nowrap; }
+.instruction-table td:last-child .el-button { font-size: 13px; }
+.diff-text { font-size: 13px; font-weight: 600; line-height: 1.4; white-space: normal; }
 .diff-buy, .side-buy { color: #c84b4b; } .diff-sell, .side-sell { color: #21835a; } .diff-flat { color: #65748b; }
 
 .drawer-heading { width: 100%; padding-right: 22px; }
