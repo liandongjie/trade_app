@@ -89,13 +89,30 @@ export interface SignalWeight {
   reference_price: DecimalString
 }
 
+export type SignalStatus = 'UPDATING' | 'AVAILABLE' | 'FAILED'
+
 export interface StrategySignal {
   id: string
   strategy_id: string
   strategy_name: string
   signal_time: IsoDateTimeString // 监控台业务语义：策略更新时间。
   weights: SignalWeight[]
+  status: SignalStatus
+  error_message: string | null
+  available_at: IsoDateTimeString | null
   created_at: IsoDateTimeString
+  updated_at: IsoDateTimeString
+}
+
+export interface StrategySignalDisplayState {
+  latestSignal: StrategySignal | null
+  latestAvailableSignal: StrategySignal | null
+  latestSignalLoaded: boolean
+  latestAvailableSignalLoaded: boolean
+  initialLoading: boolean
+  refreshing: boolean
+  error: string | null
+  hasSuccessfulData: boolean
 }
 
 export interface InstructionSummary {

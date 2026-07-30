@@ -1,4 +1,4 @@
-import { getJson, postJson } from './client'
+import { ApiClientError, getJson, postJson } from './client'
 import type {
   DashboardSummary,
   HealthResponse,
@@ -24,6 +24,28 @@ export const getAccounts = (signal?: AbortSignal) =>
 
 export const getSignals = (signal?: AbortSignal) =>
   getJson<StrategySignal[]>('/signals', undefined, signal)
+
+export async function getLatestAvailableSignal(
+  strategyId: string,
+  signal?: AbortSignal,
+): Promise<StrategySignal | null> {
+  try {
+    return await getJson<StrategySignal>(
+      '/signals/latest-available',
+      { strategy_id: strategyId },
+      signal,
+    )
+  } catch (error) {
+    if (
+      error instanceof ApiClientError &&
+      error.status === 404 &&
+      error.code === 'LATEST_AVAILABLE_SIGNAL_NOT_FOUND'
+    ) {
+      return null
+    }
+    throw error
+  }
+}
 
 export const getInstructions = (filters: InstructionFilters, signal?: AbortSignal) =>
   getJson<InstructionSummary[]>(

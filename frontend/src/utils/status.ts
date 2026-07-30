@@ -2,6 +2,7 @@ import type {
   InstructionEventType,
   InstructionItemStatus,
   InstructionStatus,
+  SignalStatus,
 } from '../types/trade'
 
 export type TagTone = 'primary' | 'success' | 'warning' | 'info' | 'danger'
@@ -21,6 +22,12 @@ export const instructionStatuses = Object.entries(instructionStatusMeta).map(([v
   value: value as InstructionStatus,
   label: meta.label,
 }))
+
+export const signalStatusMeta: Record<SignalStatus, { label: string; tone: TagTone }> = {
+  UPDATING: { label: '更新中', tone: 'info' },
+  AVAILABLE: { label: '可用', tone: 'success' },
+  FAILED: { label: '更新失败', tone: 'danger' },
+}
 
 export const itemStatusMeta: Record<InstructionItemStatus, { label: string; tone: TagTone }> = {
   PENDING: { label: '待执行', tone: 'info' },
