@@ -45,7 +45,11 @@ def serialize_signal(signal: StrategySignal, timezone_name: str) -> dict:
         "strategy_name": signal.strategy.name,
         "signal_time": to_business_iso(signal.signal_time, timezone_name),
         "weights": signal.weights_snapshot,
+        "status": signal.status.value,
+        "error_message": signal.error_message,
+        "available_at": to_business_iso(signal.available_at, timezone_name),
         "created_at": to_business_iso(signal.created_at, timezone_name),
+        "updated_at": to_business_iso(signal.updated_at, timezone_name),
     }
 
 

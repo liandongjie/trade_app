@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
+from app.domain.signal_lifecycle import SignalStatus
 from app.domain.state_machine import InstructionStatus
 from app.models import (
     InstructionEvent,
@@ -51,12 +52,17 @@ def create_demo_signal(
     strategy = session.get(Strategy, strategy_id)
     if strategy is None or not strategy.enabled:
         raise BusinessError("STRATEGY_NOT_FOUND", "策略不存在或未启用", http_status=404)
+    created_at = utc_now()
     signal = StrategySignal(
         id=f"SIG-{uuid4()}",
         strategy_id=strategy_id,
-        signal_time=ensure_utc(signal_time or utc_now()),
+        signal_time=ensure_utc(signal_time or created_at),
         weights_snapshot=weights,
-        created_at=utc_now(),
+        status=SignalStatus.AVAILABLE,
+        error_message=None,
+        available_at=created_at,
+        created_at=created_at,
+        updated_at=created_at,
     )
     session.add(signal)
     session.flush()
@@ -150,11 +156,25 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
         {"symbol": "000001", "symbol_name": "平安银行", "target_weight": "0.180000", "reference_price": "12.0000"},
         {"symbol": "600519", "symbol_name": "贵州茅台", "target_weight": "0.080000", "reference_price": "1500.0000"},
     ]
-    signals = [
-        StrategySignal(id="SIG-ALPHA-1", strategy_id="STRAT-ALPHA", signal_time=start + timedelta(hours=9, minutes=31), weights_snapshot=alpha_weights_1, created_at=start + timedelta(hours=9, minutes=31)),
-        StrategySignal(id="SIG-ALPHA-2", strategy_id="STRAT-ALPHA", signal_time=start + timedelta(hours=10, minutes=15), weights_snapshot=alpha_weights_2, created_at=start + timedelta(hours=10, minutes=15)),
-        StrategySignal(id="SIG-DEF-1", strategy_id="STRAT-DEF", signal_time=start + timedelta(hours=11), weights_snapshot=defensive_weights, created_at=start + timedelta(hours=11)),
-    ]
+    signals = []
+    for signal_id, strategy_id, signal_at, weights in (
+        ("SIG-ALPHA-1", "STRAT-ALPHA", start + timedelta(hours=9, minutes=31), alpha_weights_1),
+        ("SIG-ALPHA-2", "STRAT-ALPHA", start + timedelta(hours=10, minutes=15), alpha_weights_2),
+        ("SIG-DEF-1", "STRAT-DEF", start + timedelta(hours=11), defensive_weights),
+    ):
+        signals.append(
+            StrategySignal(
+                id=signal_id,
+                strategy_id=strategy_id,
+                signal_time=signal_at,
+                weights_snapshot=weights,
+                status=SignalStatus.AVAILABLE,
+                error_message=None,
+                available_at=signal_at,
+                created_at=signal_at,
+                updated_at=signal_at,
+            )
+        )
     session.add_all(signals)
     session.flush()
     created: dict[tuple[str, str], TradeInstruction] = {}
