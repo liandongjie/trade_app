@@ -98,5 +98,12 @@ def list_accounts(session: Session) -> list[TradeAccount]:
 
 
 def list_signals(session: Session) -> list[StrategySignal]:
-    return list(session.scalars(select(StrategySignal).order_by(StrategySignal.signal_time.desc())))
-
+    return list(
+        session.scalars(
+            select(StrategySignal).order_by(
+                StrategySignal.signal_time.desc(),
+                StrategySignal.created_at.desc(),
+                StrategySignal.id.desc(),
+            )
+        )
+    )

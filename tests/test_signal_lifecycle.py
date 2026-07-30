@@ -220,6 +220,48 @@ def test_latest_available_errors_are_explicit(app_factory):
         assert exc_info.value.http_status == 404
 
 
+def test_signal_list_has_stable_business_time_order(app_factory):
+    app = app_factory()
+    _add_strategy(app, "STRAT-ONE")
+    _add_strategy(app, "STRAT-TWO")
+
+    with app.state.database.session() as session, session.begin():
+        _start(
+            session,
+            "SIG-NEWEST",
+            strategy_id="STRAT-TWO",
+            signal_time=BASE_TIME + timedelta(hours=2),
+        )
+        _start(
+            session,
+            "SIG-A-CREATED-LATER",
+            strategy_id="STRAT-ONE",
+            signal_time=BASE_TIME + timedelta(hours=1),
+            now=BASE_TIME + timedelta(minutes=2),
+        )
+        _start(
+            session,
+            "SIG-Z-CREATED-EARLIER",
+            strategy_id="STRAT-ONE",
+            signal_time=BASE_TIME + timedelta(hours=1),
+            now=BASE_TIME + timedelta(minutes=1),
+        )
+        _start(session, "SIG-TIE-Z", strategy_id="STRAT-TWO")
+        _start(session, "SIG-TIE-A", strategy_id="STRAT-ONE")
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/signals")
+
+    assert response.status_code == 200
+    assert [signal["id"] for signal in response.json()] == [
+        "SIG-NEWEST",
+        "SIG-A-CREATED-LATER",
+        "SIG-Z-CREATED-EARLIER",
+        "SIG-TIE-Z",
+        "SIG-TIE-A",
+    ]
+
+
 def test_signal_read_apis_are_compatible_and_do_not_generate_instructions(fixed_client):
     app = fixed_client.app
     with app.state.database.session() as session:

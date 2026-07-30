@@ -72,6 +72,8 @@ Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/v1/instructions/$instr
 GET /api/v1/signals/latest-available?strategy_id=<strategy_id>
 ```
 
+`GET /api/v1/signals` 按 `signal_time`、`created_at`、`id` 依次降序返回。前端按 `strategy_id` 分组后，可以将每组第一条视为该策略业务时间最新的信号记录；当前最新成功可用信号仍必须以上述 `latest-available` 专用接口结果为准。
+
 该接口只读，不会自动生成篮子，也不会自动回退并交易。当前最新可用信号按 `strategy_id` 查询；`sub_strategy` 维度仍待业务确认。直接创建 `AVAILABLE` 信号仅用于当前 Demo 和历史兼容路径；未来真实 PM 信号接入必须采用 `UPDATING → AVAILABLE/FAILED` 生命周期。本阶段尚未接入真实 PM 信号源。
 
 ## 测试
