@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import type {
   InstructionStatus,
   InstructionSummary,
+  Strategy,
+  StrategySignalDisplayState,
   TraderInstructionAction,
 } from '../types/trade'
 import {
@@ -13,9 +15,13 @@ import {
   progressNumber,
 } from '../utils/format'
 import { instructionStatusMeta } from '../utils/status'
+import StrategySignalStatus from './StrategySignalStatus.vue'
 
 const props = defineProps<{
   instructions: InstructionSummary[]
+  strategies: Strategy[]
+  selectedStrategyId?: string
+  signalStates: Record<string, StrategySignalDisplayState>
   loading: boolean
   hasFilters: boolean
 }>()
@@ -51,7 +57,7 @@ interface SignalGroup {
 
 interface StrategyGroup {
   strategyId: string
-  strategyName: string
+  strategyName: string | null
   signals: SignalGroup[]
 }
 
@@ -82,8 +88,31 @@ const groups = computed<StrategyGroup[]>(() => {
     }
     signal.instructions.push(instruction)
   })
+  if (props.selectedStrategyId && !strategies.has(props.selectedStrategyId)) {
+    const selectedStrategy = props.strategies.find(
+      (strategy) => strategy.id === props.selectedStrategyId,
+    )
+    strategies.set(props.selectedStrategyId, {
+      strategyId: props.selectedStrategyId,
+      strategyName: selectedStrategy?.name ?? null,
+      signals: [],
+    })
+  }
   return [...strategies.values()]
 })
+
+const unloadedSignalState: StrategySignalDisplayState = {
+  latestSignal: null,
+  latestAvailableSignal: null,
+  latestSignalLoaded: false,
+  latestAvailableSignalLoaded: false,
+  initialLoading: true,
+  refreshing: false,
+  error: null,
+  hasSuccessfulData: false,
+}
+
+const signalState = (strategyId: string) => props.signalStates[strategyId] ?? unloadedSignalState
 
 const expandedSignals = ref<string[]>([])
 
@@ -109,20 +138,22 @@ watch(
 
     <div v-loading="loading" class="instruction-content">
       <el-empty
-        v-if="!loading && instructions.length === 0"
+        v-if="!loading && groups.length === 0"
         :description="hasFilters ? '没有符合当前筛选条件的指令' : '暂无交易指令'"
       />
 
       <article v-for="strategy in groups" v-else :key="strategy.strategyId" class="strategy-block">
         <header class="strategy-heading">
           <div>
-            <h3>{{ strategy.strategyName }}</h3>
-            <span>{{ strategy.strategyId }}</span>
+            <h3>{{ strategy.strategyName || strategy.strategyId }}</h3>
+            <span v-if="strategy.strategyName">{{ strategy.strategyId }}</span>
           </div>
           <el-tag type="info" effect="plain">{{ strategy.signals.length }} 个信号</el-tag>
         </header>
 
-        <el-collapse v-model="expandedSignals">
+        <StrategySignalStatus :state="signalState(strategy.strategyId)" />
+
+        <el-collapse v-if="strategy.signals.length" v-model="expandedSignals">
           <el-collapse-item
             v-for="signal in strategy.signals"
             :key="signal.signalId"
@@ -246,6 +277,7 @@ watch(
             </el-table>
           </el-collapse-item>
         </el-collapse>
+        <el-empty v-else class="strategy-instruction-empty" description="当前筛选条件下暂无交易指令" />
       </article>
     </div>
   </section>

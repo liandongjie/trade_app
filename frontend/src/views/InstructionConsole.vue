@@ -9,6 +9,7 @@ import {
   getHealth,
   getInstructionDetail,
   getInstructions,
+  getLatestAvailableSignal,
   getSignals,
   getStrategies,
   rebuildInstruction,
@@ -23,6 +24,7 @@ import type {
   InstructionSummary,
   Strategy,
   StrategySignal,
+  StrategySignalDisplayState,
   TradeAccount,
   TraderInstructionAction,
 } from '../types/trade'
@@ -37,8 +39,8 @@ const health = ref<HealthResponse | null>(null)
 const summary = ref<DashboardSummary | null>(null)
 const strategies = ref<Strategy[]>([])
 const accounts = ref<TradeAccount[]>([])
-const signals = ref<StrategySignal[]>([])
 const instructions = ref<InstructionSummary[]>([])
+const signalStates = ref<Record<string, StrategySignalDisplayState>>({})
 const filters = ref<InstructionFilterValues>({ include_history: false })
 const initialLoading = ref(true)
 const refreshing = ref(false)
@@ -93,6 +95,50 @@ const hasFilters = computed(() =>
   ),
 )
 
+const emptySignalState = (): StrategySignalDisplayState => ({
+  latestSignal: null,
+  latestAvailableSignal: null,
+  latestSignalLoaded: false,
+  latestAvailableSignalLoaded: false,
+  initialLoading: true,
+  refreshing: false,
+  error: null,
+  hasSuccessfulData: false,
+})
+
+function targetStrategyIds(
+  nextInstructions: InstructionSummary[],
+  selectedStrategyId?: string,
+): string[] {
+  const ids = new Set(nextInstructions.map((instruction) => instruction.strategy_id))
+  if (selectedStrategyId) ids.add(selectedStrategyId)
+  return [...ids]
+}
+
+function beginSignalStateLoad(strategyIds: string[]) {
+  const nextStates: Record<string, StrategySignalDisplayState> = {}
+  strategyIds.forEach((strategyId) => {
+    const current = signalStates.value[strategyId]
+    nextStates[strategyId] = current
+      ? {
+          ...current,
+          initialLoading: !current.hasSuccessfulData,
+          refreshing: current.hasSuccessfulData,
+          error: null,
+        }
+      : emptySignalState()
+  })
+  signalStates.value = nextStates
+}
+
+function latestSignalsByStrategy(nextSignals: StrategySignal[]): Map<string, StrategySignal> {
+  const latest = new Map<string, StrategySignal>()
+  nextSignals.forEach((signal) => {
+    if (!latest.has(signal.strategy_id)) latest.set(signal.strategy_id, signal)
+  })
+  return latest
+}
+
 async function loadPage(nextFilters: InstructionFilterValues = filters.value) {
   if (refreshing.value) pageController?.abort()
   const requestId = ++pageRequestId
@@ -101,25 +147,83 @@ async function loadPage(nextFilters: InstructionFilterValues = filters.value) {
   const firstLoad = initialLoading.value
   if (!firstLoad) refreshing.value = true
   pageError.value = ''
+  const controller = pageController
+  const signalListResult = getSignals(controller.signal).then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  )
   try {
-    const [nextHealth, nextSummary, nextStrategies, nextAccounts, nextSignals, nextInstructions] =
+    const [nextHealth, nextSummary, nextStrategies, nextAccounts, nextInstructions] =
       await Promise.all([
-        getHealth(pageController.signal),
-        getDashboardSummary(pageController.signal),
-        getStrategies(pageController.signal),
-        getAccounts(pageController.signal),
-        getSignals(pageController.signal),
-        getInstructions(nextFilters, pageController.signal),
+        getHealth(controller.signal),
+        getDashboardSummary(controller.signal),
+        getStrategies(controller.signal),
+        getAccounts(controller.signal),
+        getInstructions(nextFilters, controller.signal),
       ])
     if (requestId !== pageRequestId) return
+
+    const strategyIds = targetStrategyIds(nextInstructions, nextFilters.strategy_id)
+    beginSignalStateLoad(strategyIds)
     health.value = nextHealth
     summary.value = nextSummary
     strategies.value = nextStrategies
     accounts.value = nextAccounts
-    signals.value = nextSignals
     instructions.value = nextInstructions
     filters.value = { ...nextFilters }
     lastRefresh.value = new Date()
+
+    const [nextSignalListResult, latestAvailableResults] = await Promise.all([
+      signalListResult,
+      Promise.allSettled(
+        strategyIds.map((strategyId) => getLatestAvailableSignal(strategyId, controller.signal)),
+      ),
+    ])
+    if (requestId !== pageRequestId || controller.signal.aborted) return
+
+    const latestSignals = nextSignalListResult.ok
+      ? latestSignalsByStrategy(nextSignalListResult.value)
+      : new Map<string, StrategySignal>()
+    const nextSignalStates: Record<string, StrategySignalDisplayState> = {}
+    strategyIds.forEach((strategyId, index) => {
+      const current = signalStates.value[strategyId] ?? emptySignalState()
+      const errors: string[] = []
+      let latestSignal = current.latestSignal
+      let latestSignalLoaded = current.latestSignalLoaded
+      if (nextSignalListResult.ok) {
+        latestSignal = latestSignals.get(strategyId) ?? null
+        latestSignalLoaded = true
+      } else {
+        errors.push(`最近信号：${readableError(nextSignalListResult.error)}`)
+      }
+
+      let latestAvailableSignal = current.latestAvailableSignal
+      let latestAvailableSignalLoaded = current.latestAvailableSignalLoaded
+      const latestAvailableResult = latestAvailableResults[index]
+      if (latestAvailableResult.status === 'fulfilled') {
+        latestAvailableSignal = latestAvailableResult.value
+        latestAvailableSignalLoaded = true
+      } else {
+        errors.push(`当前最新可用信号：${readableError(latestAvailableResult.reason)}`)
+      }
+
+      nextSignalStates[strategyId] = {
+        latestSignal,
+        latestAvailableSignal,
+        latestSignalLoaded,
+        latestAvailableSignalLoaded,
+        initialLoading: false,
+        refreshing: false,
+        error: errors.length
+          ? `${current.hasSuccessfulData ? '刷新失败' : '加载失败'}：${errors.join('；')}`
+          : null,
+        hasSuccessfulData:
+          current.hasSuccessfulData ||
+          nextSignalListResult.ok ||
+          latestAvailableResult.status === 'fulfilled',
+      }
+    })
+    signalStates.value = nextSignalStates
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
     if (requestId === pageRequestId) pageError.value = readableError(error)
@@ -276,6 +380,9 @@ onBeforeUnmount(() => {
 
     <InstructionGroups
       :instructions="instructions"
+      :strategies="strategies"
+      :selected-strategy-id="filters.strategy_id"
+      :signal-states="signalStates"
       :loading="initialLoading || refreshing"
       :has-filters="hasFilters"
       @detail="openDetail"
