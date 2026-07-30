@@ -62,6 +62,18 @@ Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/v1/instructions/$instr
 
 `instruction_events` 是当前 MVP 的指令业务行为日志，只记录成功的业务状态变化。有备注时写入 `detail.reason`，无备注时省略该键。事件中的 `actor=demo_user` 只是本地演示值；生产系统必须从真实登录身份取得交易员操作人。本轮不扩展用户或权限体系，当前行为日志也尚未覆盖失败操作、IP、请求 ID 和权限拒绝等完整安全审计信息。
 
+## 信号生命周期
+
+策略信号具有 `UPDATING`（更新中）、`AVAILABLE`（成功可用）和 `FAILED`（更新失败）三种状态。只有 `AVAILABLE` 信号可被最新成功信号查询选中；新的更新中或失败记录不会覆盖上一条成功信号。
+
+当前可按策略查询最新成功可用信号：
+
+```text
+GET /api/v1/signals/latest-available?strategy_id=<strategy_id>
+```
+
+该接口只读，不会自动生成篮子，也不会自动回退并交易。当前最新可用信号按 `strategy_id` 查询；`sub_strategy` 维度仍待业务确认。直接创建 `AVAILABLE` 信号仅用于当前 Demo 和历史兼容路径；未来真实 PM 信号接入必须采用 `UPDATING → AVAILABLE/FAILED` 生命周期。本阶段尚未接入真实 PM 信号源。
+
 ## 测试
 
 ```powershell

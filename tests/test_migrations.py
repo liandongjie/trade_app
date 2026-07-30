@@ -9,7 +9,8 @@ from app.config import get_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL_REVISION = "241d0e5dd115"
-HEAD_REVISION = "8a6c2f1d9b4e"
+PREVIOUS_HEAD_REVISION = "8a6c2f1d9b4e"
+HEAD_REVISION = "b7e4a9c2d613"
 
 
 def _upgrade(monkeypatch, database_path: Path, revision: str) -> str:
@@ -18,6 +19,17 @@ def _upgrade(monkeypatch, database_path: Path, revision: str) -> str:
     get_settings.cache_clear()
     try:
         command.upgrade(Config(str(ROOT / "alembic.ini")), revision)
+    finally:
+        get_settings.cache_clear()
+    return database_url
+
+
+def _downgrade(monkeypatch, database_path: Path, revision: str) -> str:
+    database_url = f"sqlite:///{database_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    try:
+        command.downgrade(Config(str(ROOT / "alembic.ini")), revision)
     finally:
         get_settings.cache_clear()
     return database_url
@@ -73,6 +85,9 @@ def test_existing_initial_database_backfills_product_and_updated_at(monkeypatch,
     instruction_columns = {
         column["name"]: column for column in inspect(engine).get_columns("trade_instructions")
     }
+    signal_columns = {
+        column["name"]: column for column in inspect(engine).get_columns("strategy_signals")
+    }
     with engine.connect() as connection:
         account = connection.execute(
             text(
@@ -86,6 +101,12 @@ def test_existing_initial_database_backfills_product_and_updated_at(monkeypatch,
             )
         ).one()
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
+        signal = connection.execute(
+            text(
+                "SELECT status, error_message, available_at, created_at, updated_at "
+                "FROM strategy_signals WHERE id = 'SIG-LEGACY'"
+            )
+        ).one()
     engine.dispose()
 
     assert account == ("A-LEGACY", "旧产品名称")
@@ -93,6 +114,11 @@ def test_existing_initial_database_backfills_product_and_updated_at(monkeypatch,
     assert account_columns["product_id"]["nullable"] is False
     assert account_columns["product_name"]["nullable"] is False
     assert instruction_columns["updated_at"]["nullable"] is False
+    assert signal.status == "AVAILABLE"
+    assert signal.error_message is None
+    assert signal.available_at == signal.created_at == signal.updated_at
+    assert signal_columns["status"]["nullable"] is False
+    assert signal_columns["updated_at"]["nullable"] is False
     assert revision == HEAD_REVISION
 
 
@@ -110,4 +136,32 @@ def test_fresh_database_upgrades_directly_to_head(monkeypatch, tmp_path):
     assert "updated_at" in {
         column["name"] for column in inspector.get_columns("trade_instructions")
     }
+    assert {"status", "error_message", "available_at", "updated_at"} <= {
+        column["name"] for column in inspector.get_columns("strategy_signals")
+    }
     engine.dispose()
+
+
+def test_signal_lifecycle_migration_can_downgrade_and_upgrade(monkeypatch, tmp_path):
+    database_path = tmp_path / "signal-lifecycle.db"
+    database_url = _upgrade(monkeypatch, database_path, "head")
+
+    _downgrade(monkeypatch, database_path, PREVIOUS_HEAD_REVISION)
+    engine = create_engine(database_url)
+    downgraded_columns = {
+        column["name"] for column in inspect(engine).get_columns("strategy_signals")
+    }
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == PREVIOUS_HEAD_REVISION
+    engine.dispose()
+    assert not {"status", "error_message", "available_at", "updated_at"} & downgraded_columns
+
+    _upgrade(monkeypatch, database_path, "head")
+    engine = create_engine(database_url)
+    upgraded_columns = {
+        column["name"] for column in inspect(engine).get_columns("strategy_signals")
+    }
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+    engine.dispose()
+    assert {"status", "error_message", "available_at", "updated_at"} <= upgraded_columns

@@ -34,6 +34,7 @@ from app.services.query_service import (
     list_strategies,
     version_chain,
 )
+from app.services.signal_service import get_latest_available_signal
 from app.utils.time import ensure_utc
 
 
@@ -75,6 +76,14 @@ def build_router(database: Database, settings: Settings) -> APIRouter:
     @router.get("/signals")
     def signals(session: Session = Depends(get_session)) -> list[dict]:
         return [serialize_signal(item, settings.business_timezone) for item in list_signals(session)]
+
+    @router.get("/signals/latest-available")
+    def latest_available_signal(
+        strategy_id: str = Query(min_length=1),
+        session: Session = Depends(get_session),
+    ) -> dict:
+        signal = get_latest_available_signal(session, strategy_id)
+        return serialize_signal(signal, settings.business_timezone)
 
     @router.get("/instructions")
     def instructions(

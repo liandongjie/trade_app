@@ -15,6 +15,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.domain.signal_lifecycle import SignalStatus
 from app.domain.state_machine import EventType, InstructionStatus, ItemStatus
 from app.models.base import Base
 from app.utils.time import utc_now
@@ -36,7 +37,15 @@ class StrategySignal(Base):
     strategy_id: Mapped[str] = mapped_column(ForeignKey("strategies.id"), index=True)
     signal_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     weights_snapshot: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+    status: Mapped[SignalStatus] = mapped_column(
+        Enum(SignalStatus, native_enum=False, length=32),
+        nullable=False,
+        default=SignalStatus.AVAILABLE,
+    )
+    error_message: Mapped[str | None] = mapped_column(Text)
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     strategy: Mapped[Strategy] = relationship(lazy="joined")
 

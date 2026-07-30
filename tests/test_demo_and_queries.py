@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from fastapi.testclient import TestClient
 
+from app.domain.signal_lifecycle import SignalStatus
 from app.models import Strategy, StrategySignal
 from app.services.demo_service import load_fixed_scenario
 from app.utils.time import business_day_utc_range
@@ -65,21 +66,33 @@ def test_dashboard_today_uses_asia_shanghai_boundary(app_factory):
                     strategy_id=strategy.id,
                     signal_time=start + timedelta(minutes=30),
                     weights_snapshot=[],
+                    status=SignalStatus.AVAILABLE,
+                    error_message=None,
+                    available_at=start + timedelta(minutes=30),
                     created_at=start,
+                    updated_at=start + timedelta(minutes=30),
                 ),
                 StrategySignal(
                     id="SIG-YESTERDAY",
                     strategy_id=strategy.id,
                     signal_time=start - timedelta(minutes=1),
                     weights_snapshot=[],
+                    status=SignalStatus.AVAILABLE,
+                    error_message=None,
+                    available_at=start - timedelta(minutes=1),
                     created_at=start - timedelta(minutes=1),
+                    updated_at=start - timedelta(minutes=1),
                 ),
                 StrategySignal(
                     id="SIG-TOMORROW",
                     strategy_id=strategy.id,
                     signal_time=end,
                     weights_snapshot=[],
+                    status=SignalStatus.AVAILABLE,
+                    error_message=None,
+                    available_at=end,
                     created_at=end,
+                    updated_at=end,
                 ),
             ]
         )
