@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -15,8 +16,25 @@ from app.api.serializers import (
 from app.config import Settings
 from app.database import Database
 from app.domain.state_machine import InstructionStatus
-from app.schemas import AdvanceExecutionRequest, DemoSignalRequest, ReasonRequest
+from app.schemas import (
+    AdvanceExecutionRequest,
+    DemoActionRequest,
+    DemoRebuildRequest,
+    DemoSignalRequest,
+    ReasonRequest,
+)
 from app.services.demo_service import create_demo_signal, load_fixed_scenario, reset_demo_data
+from app.services.demo_rebuild_scenario_service import (
+    DemoRebuildNotReady,
+    advance_cancellation,
+    get_scenario,
+    publish_v2,
+    rebuild_scenario,
+    refresh_account,
+    reset_scenario,
+    serialize_scenario,
+    stop_and_cancel,
+)
 from app.services.errors import BusinessError
 from app.services.instruction_service import (
     advance_execution,
@@ -217,10 +235,96 @@ def build_router(database: Database, settings: Settings) -> APIRouter:
             reset_demo_data(session)
         return {"status": "reset", "records_remaining": 0}
 
-    @router.post("/demo/scenarios/fixed", dependencies=[Depends(require_demo_mode)])
+    @router.post(
+        "/demo/scenarios/fixed",
+        dependencies=[Depends(require_demo_mode)],
+        include_in_schema=settings.demo_mode,
+    )
     def fixed_scenario(session: Session = Depends(get_session)) -> dict:
         with session.begin():
             result = load_fixed_scenario(session, settings.business_timezone)
         return result
+
+    # 新场景路由只在 Demo 环境注册，避免 OpenAPI 在关闭时暴露控制接口。
+    if settings.demo_mode:
+
+        @router.get("/demo/scenarios/{scenario_id}")
+        def demo_rebuild_scenario(
+            scenario_id: str, session: Session = Depends(get_session)
+        ) -> dict:
+            return serialize_scenario(get_scenario(session, scenario_id))
+
+        @router.post("/demo/scenarios/{scenario_id}/reset")
+        def reset_demo_rebuild_scenario(
+            scenario_id: str, session: Session = Depends(get_session)
+        ) -> dict:
+            with session.begin():
+                state = reset_scenario(session, scenario_id)
+            return serialize_scenario(state)
+
+        @router.post("/demo/scenarios/{scenario_id}/publish-v2")
+        def publish_demo_v2(
+            scenario_id: str, session: Session = Depends(get_session)
+        ) -> dict:
+            with session.begin():
+                state = publish_v2(session, scenario_id)
+            return serialize_scenario(state)
+
+        @router.post("/demo/scenarios/{scenario_id}/stop-and-cancel")
+        def stop_demo_basket(
+            scenario_id: str,
+            payload: DemoActionRequest,
+            session: Session = Depends(get_session),
+        ) -> dict:
+            with session.begin():
+                state = stop_and_cancel(
+                    session,
+                    scenario_id,
+                    request_id=payload.request_id,
+                    actor_id=payload.actor_id,
+                )
+            return serialize_scenario(state)
+
+        @router.post("/demo/scenarios/{scenario_id}/advance-cancellation")
+        def advance_demo_cancellation(
+            scenario_id: str, session: Session = Depends(get_session)
+        ) -> dict:
+            with session.begin():
+                state = advance_cancellation(session, scenario_id)
+            return serialize_scenario(state)
+
+        @router.post("/demo/scenarios/{scenario_id}/refresh-account")
+        def refresh_demo_account(
+            scenario_id: str, session: Session = Depends(get_session)
+        ) -> dict:
+            with session.begin():
+                state = refresh_account(session, scenario_id)
+            return serialize_scenario(state)
+
+        @router.post("/demo/scenarios/{scenario_id}/rebuild")
+        def rebuild_demo_basket(
+            scenario_id: str,
+            payload: DemoRebuildRequest,
+            session: Session = Depends(get_session),
+        ) -> dict:
+            try:
+                with session.begin():
+                    state = rebuild_scenario(
+                        session,
+                        scenario_id,
+                        request_id=payload.request_id,
+                        actor_id=payload.actor_id,
+                        reason=payload.reason,
+                    )
+            except DemoRebuildNotReady as exc:
+                return JSONResponse(
+                    status_code=exc.http_status,
+                    content={
+                        "code": exc.code,
+                        "message": exc.message,
+                        "blocking_reasons": exc.blocking_reasons,
+                    },
+                )
+            return serialize_scenario(state)
 
     return router

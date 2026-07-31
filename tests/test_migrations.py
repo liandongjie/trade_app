@@ -9,8 +9,9 @@ from app.config import get_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL_REVISION = "241d0e5dd115"
-PREVIOUS_HEAD_REVISION = "8a6c2f1d9b4e"
-HEAD_REVISION = "b7e4a9c2d613"
+SIGNAL_PREVIOUS_REVISION = "8a6c2f1d9b4e"
+PREVIOUS_HEAD_REVISION = "b7e4a9c2d613"
+HEAD_REVISION = "c3f8e1a4d902"
 
 
 def _upgrade(monkeypatch, database_path: Path, revision: str) -> str:
@@ -139,6 +140,7 @@ def test_fresh_database_upgrades_directly_to_head(monkeypatch, tmp_path):
     assert {"status", "error_message", "available_at", "updated_at"} <= {
         column["name"] for column in inspector.get_columns("strategy_signals")
     }
+    assert "demo_scenario_states" in inspector.get_table_names()
     engine.dispose()
 
 
@@ -146,13 +148,13 @@ def test_signal_lifecycle_migration_can_downgrade_and_upgrade(monkeypatch, tmp_p
     database_path = tmp_path / "signal-lifecycle.db"
     database_url = _upgrade(monkeypatch, database_path, "head")
 
-    _downgrade(monkeypatch, database_path, PREVIOUS_HEAD_REVISION)
+    _downgrade(monkeypatch, database_path, SIGNAL_PREVIOUS_REVISION)
     engine = create_engine(database_url)
     downgraded_columns = {
         column["name"] for column in inspect(engine).get_columns("strategy_signals")
     }
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == PREVIOUS_HEAD_REVISION
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == SIGNAL_PREVIOUS_REVISION
     engine.dispose()
     assert not {"status", "error_message", "available_at", "updated_at"} & downgraded_columns
 
@@ -165,3 +167,54 @@ def test_signal_lifecycle_migration_can_downgrade_and_upgrade(monkeypatch, tmp_p
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
     engine.dispose()
     assert {"status", "error_message", "available_at", "updated_at"} <= upgraded_columns
+
+
+def test_demo_scenario_migration_only_adds_its_table_and_round_trips(monkeypatch, tmp_path):
+    database_path = tmp_path / "demo-scenario.db"
+    database_url = _upgrade(monkeypatch, database_path, PREVIOUS_HEAD_REVISION)
+    engine = create_engine(database_url)
+    before_tables = set(inspect(engine).get_table_names())
+    before_columns = {
+        table: [column["name"] for column in inspect(engine).get_columns(table)]
+        for table in before_tables
+        if table != "alembic_version"
+    }
+    engine.dispose()
+
+    _upgrade(monkeypatch, database_path, "head")
+    engine = create_engine(database_url)
+    inspector = inspect(engine)
+    assert set(inspector.get_table_names()) == before_tables | {"demo_scenario_states"}
+    assert {
+        "scenario_id",
+        "current_step",
+        "scenario_time",
+        "scenario_version",
+        "row_revision",
+        "cancel_request_id",
+        "cancel_actor_id",
+        "rebuild_request_id",
+        "rebuild_actor_id",
+        "rebuild_reason",
+        "created_at",
+        "updated_at",
+    } == {column["name"] for column in inspector.get_columns("demo_scenario_states")}
+    assert before_columns == {
+        table: [column["name"] for column in inspector.get_columns(table)]
+        for table in before_columns
+    }
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+    engine.dispose()
+
+    _downgrade(monkeypatch, database_path, PREVIOUS_HEAD_REVISION)
+    engine = create_engine(database_url)
+    assert set(inspect(engine).get_table_names()) == before_tables
+    engine.dispose()
+
+    _upgrade(monkeypatch, database_path, "head")
+    engine = create_engine(database_url)
+    assert "demo_scenario_states" in inspect(engine).get_table_names()
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+    engine.dispose()
