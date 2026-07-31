@@ -60,6 +60,21 @@ Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/v1/instructions/$instr
 
 当 `DEMO_MODE=false` 时，模拟信号、固定场景、重置和执行推进接口返回 403。
 
+### 确定性重新生成场景
+
+`DEMO-REBUILD-001` 使用独立 Demo 状态表演示“部分成交后按最新信号重新生成”。先调用：
+
+```text
+POST /api/v1/demo/scenarios/DEMO-REBUILD-001/reset
+```
+
+再按顺序调用 `publish-v2`、`stop-and-cancel`、两次 `advance-cancellation`、
+`refresh-account` 和 `rebuild`。`GET /api/v1/demo/scenarios/DEMO-REBUILD-001`
+只读返回完整场景聚合。场景动作不会修改正式策略信号、交易指令或调用真实交易接口；
+`DEMO_MODE=false` 时这些新路由不会注册，也不会出现在 OpenAPI 文档中。
+
+场景中的四标的调整、T+1 剔除和资金不足结果是确定性 Demo 输出，不代表公司真实篮子生成算法。
+
 `instruction_events` 是当前 MVP 的指令业务行为日志，只记录成功的业务状态变化。有备注时写入 `detail.reason`，无备注时省略该键。事件中的 `actor=demo_user` 只是本地演示值；生产系统必须从真实登录身份取得交易员操作人。本轮不扩展用户或权限体系，当前行为日志也尚未覆盖失败操作、IP、请求 ID 和权限拒绝等完整安全审计信息。
 
 ## 信号生命周期

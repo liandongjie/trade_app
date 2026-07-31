@@ -15,10 +15,34 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.domain.demo_scenario import DemoScenarioStep
 from app.domain.signal_lifecycle import SignalStatus
 from app.domain.state_machine import EventType, InstructionStatus, ItemStatus
 from app.models.base import Base
 from app.utils.time import utc_now
+
+
+class DemoScenarioState(Base):
+    __tablename__ = "demo_scenario_states"
+
+    scenario_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    current_step: Mapped[DemoScenarioStep] = mapped_column(
+        Enum(DemoScenarioStep, native_enum=False, length=32), nullable=False
+    )
+    scenario_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scenario_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    row_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    cancel_request_id: Mapped[str | None] = mapped_column(String(128))
+    cancel_actor_id: Mapped[str | None] = mapped_column(String(128))
+    rebuild_request_id: Mapped[str | None] = mapped_column(String(128))
+    rebuild_actor_id: Mapped[str | None] = mapped_column(String(128))
+    rebuild_reason: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
 
 
 class Strategy(Base):

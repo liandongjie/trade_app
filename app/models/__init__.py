@@ -1,5 +1,6 @@
 from app.models.base import Base
 from app.models.entities import (
+    DemoScenarioState,
     InstructionEvent,
     Strategy,
     StrategyAccountBinding,
@@ -11,6 +12,7 @@ from app.models.entities import (
 
 __all__ = [
     "Base",
+    "DemoScenarioState",
     "InstructionEvent",
     "Strategy",
     "StrategyAccountBinding",
@@ -19,4 +21,3 @@ __all__ = [
     "TradeInstruction",
     "TradeInstructionItem",
 ]
-
