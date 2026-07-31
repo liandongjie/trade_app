@@ -119,5 +119,11 @@ function detailKeyLabel(key: string): string {
     account_id: '账户ID',
     rebuild_from_id: '前序指令',
     replaced_by_id: '后续指令',
+    request_id: '请求ID',
+    attempt_id: '尝试ID',
+    basket_id: '篮子ID',
+    snapshot_id: '快照ID',
+    canceled_count: '已撤数量',
+    pending_cancel_count: '待撤数量',
   }[key] || key
 }

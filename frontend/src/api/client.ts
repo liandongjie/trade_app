@@ -11,6 +11,12 @@ interface ErrorPayload {
   code?: string
   message?: string
   detail?: FastApiValidationIssue[] | string
+  blocking_reasons?: ApiBlockingReason[]
+}
+
+export interface ApiBlockingReason {
+  code: string
+  message: string
 }
 
 export class ApiClientError extends Error {
@@ -18,6 +24,7 @@ export class ApiClientError extends Error {
     message: string,
     readonly status?: number,
     readonly code?: string,
+    readonly blockingReasons?: ApiBlockingReason[],
   ) {
     super(message)
     this.name = 'ApiClientError'
@@ -54,7 +61,12 @@ async function parseError(response: Response): Promise<ApiClientError> {
   }
 
   if (payload?.message) {
-    return new ApiClientError(payload.message, response.status, payload.code)
+    return new ApiClientError(
+      payload.message,
+      response.status,
+      payload.code,
+      payload.blocking_reasons,
+    )
   }
   if (Array.isArray(payload?.detail)) {
     return new ApiClientError(
@@ -87,15 +99,21 @@ export async function getJson<T>(
   return (await response.json()) as T
 }
 
-export async function postJson<T>(path: string, body: unknown): Promise<T> {
+export async function postJson<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
+      signal,
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiClientError('无法连接后端，请确认 FastAPI 服务已启动')
   }
   if (!response.ok) throw await parseError(response)
