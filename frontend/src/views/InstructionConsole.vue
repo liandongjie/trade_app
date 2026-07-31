@@ -326,6 +326,14 @@ onBeforeUnmount(() => {
         <p class="page-subtitle">按策略信号查看账户级篮子指令、执行状态与版本历史</p>
       </div>
       <div class="header-meta">
+        <el-button
+          v-if="health?.demo_mode === true"
+          tag="a"
+          href="/demo/rebuild-scenario"
+          plain
+        >
+          重建流程演示
+        </el-button>
         <div class="meta-item">
           <span>业务日期</span>
           <strong>{{ businessDate }}</strong>
