@@ -75,3 +75,13 @@ pytest-cache-files-*/
 
 # Frontend local logs
 frontend/dev-server.err
+
+# Local caches / scratch (dev machine)
+.npm-cache/
+.uv-cache/
+.pip-cache/
+.pgdata-*/
+
+# Local acceptance temp directories
+.tmp/
+.pytest-tmp-review/
