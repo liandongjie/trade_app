@@ -6,6 +6,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 
+def ensure_sqlite_parent(database_url: str) -> None:
+    if database_url.startswith("sqlite:///./"):
+        Path(database_url.removeprefix("sqlite:///./")).parent.mkdir(parents=True, exist_ok=True)
+
+
 class Database:
     def __init__(
         self,
@@ -14,8 +19,7 @@ class Database:
         pool_size: int = 10,
         max_overflow: int = 20,
     ):
-        if database_url.startswith("sqlite:///./"):
-            Path(database_url.removeprefix("sqlite:///./")).parent.mkdir(parents=True, exist_ok=True)
+        ensure_sqlite_parent(database_url)
         connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
         self.engine = create_engine(
             database_url,

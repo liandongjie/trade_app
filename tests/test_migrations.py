@@ -123,6 +123,23 @@ def test_existing_initial_database_backfills_product_and_updated_at(monkeypatch,
     assert revision == HEAD_REVISION
 
 
+def test_alembic_creates_missing_relative_sqlite_parent(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    database_path = Path("nested") / "trade.db"
+    database_url = f"sqlite:///./{database_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    alembic_config = Config(str(ROOT / "alembic.ini"))
+    alembic_config.set_main_option("script_location", str(ROOT / "migrations"))
+    try:
+        command.upgrade(alembic_config, "head")
+    finally:
+        get_settings.cache_clear()
+
+    assert database_path.parent.is_dir()
+    assert database_path.is_file()
+
+
 def test_fresh_database_upgrades_directly_to_head(monkeypatch, tmp_path):
     database_path = tmp_path / "fresh.db"
     database_url = _upgrade(monkeypatch, database_path, "head")
