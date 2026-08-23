@@ -161,6 +161,40 @@ const sideText = (side: 'BUY' | 'SELL') => sideLabel[side]
           <InstructionEventTimeline :events="detail.events" />
         </el-tab-pane>
 
+        <el-tab-pane label="生成尝试" name="attempt">
+          <template v-if="detail.generation_attempt">
+            <el-descriptions :column="1" border>
+              <el-descriptions-item label="状态">
+                <el-tag
+                  :type="detail.generation_attempt.status === 'SUCCEEDED' ? 'success' : detail.generation_attempt.status === 'FAILED' ? 'danger' : 'warning'"
+                  effect="light"
+                >
+                  {{ detail.generation_attempt.status }}
+                </el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="request_id">
+                {{ detail.generation_attempt.request_id || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="配置版本">
+                {{ detail.generation_attempt.config_version ?? '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="生成指令">
+                {{ detail.generation_attempt.instruction_id || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="操作人">
+                {{ detail.generation_attempt.actor || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="错误信息">
+                {{ detail.generation_attempt.error_message || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="创建时间">
+                {{ detail.generation_attempt.created_at }}
+              </el-descriptions-item>
+            </el-descriptions>
+          </template>
+          <el-empty v-else description="无生成尝试记录" />
+        </el-tab-pane>
+
         <el-tab-pane :label="`版本链 (${detail.version_chain.length})`" name="versions">
           <InstructionVersionChain
             :versions="detail.version_chain"

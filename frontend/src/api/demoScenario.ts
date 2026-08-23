@@ -18,6 +18,7 @@ export const stopAndCancelDemoBasket = (requestId: string, signal?: AbortSignal)
     `${BASE_PATH}/stop-and-cancel`,
     { request_id: requestId, actor_id: 'demo_trader' },
     signal,
+    { 'X-Request-ID': requestId },
   )
 
 export const advanceDemoCancellation = (signal?: AbortSignal) =>
@@ -35,4 +36,5 @@ export const rebuildDemoBasket = (
     `${BASE_PATH}/rebuild`,
     { request_id: requestId, actor_id: 'demo_trader', reason },
     signal,
+    { 'X-Request-ID': requestId },
   )

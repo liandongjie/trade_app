@@ -32,6 +32,7 @@ const emit = defineEmits<{
 }>()
 
 const statusMeta = (status: InstructionStatus) => instructionStatusMeta[status]
+const rowToInstruction = (row: unknown) => row as InstructionSummary
 const traderActionOrder: TraderInstructionAction[] = ['confirm', 'rebuild', 'cancel', 'retry']
 const actionLabel: Record<TraderInstructionAction, string> = {
   confirm: '确认',
@@ -220,14 +221,14 @@ watch(
               </el-table-column>
               <el-table-column label="操作" width="118" align="center">
                 <template #default="scope">
-                  <div v-if="traderActions(scope.row).length" class="action-buttons">
+                  <div v-if="traderActions(rowToInstruction(scope.row)).length" class="action-buttons">
                     <el-button
-                      v-for="action in traderActions(scope.row)"
+                      v-for="action in traderActions(rowToInstruction(scope.row))"
                       :key="action"
                       link
                       size="small"
                       :type="actionType(action)"
-                      @click="emit('action', scope.row, action)"
+                      @click="emit('action', rowToInstruction(scope.row), action)"
                     >
                       {{ actionLabel[action] }}
                     </el-button>

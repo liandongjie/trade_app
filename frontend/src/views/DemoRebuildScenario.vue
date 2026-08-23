@@ -371,16 +371,12 @@ onBeforeUnmount(() => {
           <div class="demo-panel-heading"><div><p class="demo-section-kicker">CONFIG SNAPSHOT</p><h2>只读配置快照</h2></div><el-tag type="info">不可编辑</el-tag></div>
           <el-descriptions :column="2" border class="demo-descriptions">
             <el-descriptions-item label="配置ID"><code>{{ scenario.config_snapshot.config_id }}</code></el-descriptions-item>
-            <el-descriptions-item label="产品ID"><code>{{ scenario.config_snapshot.product_id }}</code></el-descriptions-item>
             <el-descriptions-item label="账户ID"><code>{{ scenario.config_snapshot.account_id }}</code></el-descriptions-item>
-            <el-descriptions-item label="Alpha">{{ scenario.config_snapshot.alpha }}</el-descriptions-item>
-            <el-descriptions-item label="子策略">{{ scenario.config_snapshot.sub_strategy }}</el-descriptions-item>
+            <el-descriptions-item label="策略ID"><code>{{ scenario.config_snapshot.strategy_id }}</code></el-descriptions-item>
+            <el-descriptions-item label="版本">v{{ scenario.config_snapshot.version }}</el-descriptions-item>
+            <el-descriptions-item label="现金预留比例">{{ scenario.config_snapshot.config_snapshot.cash_reserve_ratio ?? '—' }}</el-descriptions-item>
             <el-descriptions-item label="启用">{{ booleanText(scenario.config_snapshot.enabled) }}</el-descriptions-item>
-            <el-descriptions-item label="信号类型">{{ scenario.config_snapshot.signal_type }}</el-descriptions-item>
-            <el-descriptions-item label="基准">{{ scenario.config_snapshot.bmk }}</el-descriptions-item>
-            <el-descriptions-item label="系数">{{ scenario.config_snapshot.coefficient }}</el-descriptions-item>
-            <el-descriptions-item label="禁止标的">{{ scenario.config_snapshot.forbidden_symbols.join('、') || '无' }}</el-descriptions-item>
-            <el-descriptions-item label="交易时段">{{ scenario.config_snapshot.trade_start_time }}–{{ scenario.config_snapshot.trade_end_time }}</el-descriptions-item>
+            <el-descriptions-item label="配置参数"><code>{{ JSON.stringify(scenario.config_snapshot.config_snapshot) }}</code></el-descriptions-item>
             <el-descriptions-item label="更新时间">{{ formatBusinessDateTime(scenario.config_snapshot.updated_at) }}</el-descriptions-item>
             <el-descriptions-item label="配置有效">{{ booleanText(scenario.config_snapshot.valid) }}</el-descriptions-item>
           </el-descriptions>

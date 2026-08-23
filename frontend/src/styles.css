@@ -208,3 +208,8 @@ h1 { margin-bottom: 6px; color: #10213d; font-size: 32px; letter-spacing: -.02em
   .demo-panel { padding: 16px; }
   .demo-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.load-more-row {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
