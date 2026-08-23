@@ -1,0 +1,56 @@
+# 本地/生产一致的容器编排：api + postgres + redis + nginx
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trade
+      POSTGRES_PASSWORD: trade
+      POSTGRES_DB: trade_app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trade -d trade_app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      APP_ENV: production
+      DEMO_MODE: "true"
+      DATABASE_URL: postgresql+psycopg2://trade:trade@db:5432/trade_app
+      BUSINESS_TIMEZONE: Asia/Shanghai
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_ACCESS_EXPIRE_MINUTES: 30
+      JWT_REFRESH_EXPIRE_DAYS: 7
+      REDIS_URL: redis://redis:6379/0
+      CACHE_ENABLED: "true"
+      DB_POOL_SIZE: "10"
+      DB_MAX_OVERFLOW: "20"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "8080:80"
+volumes:
+  pgdata:

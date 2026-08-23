@@ -1,0 +1,17 @@
+.venv/
+.git/
+.pytest_cache/
+__pycache__/
+*.pyc
+data/
+docs/
+scripts/
+tests/
+.npm-cache/
+.uv-cache/
+.pgdata-*/
+.env
+.env.*
+!.env.example
+frontend/node_modules/
+frontend/dist/

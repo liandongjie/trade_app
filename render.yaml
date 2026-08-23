@@ -1,0 +1,63 @@
+# Render Blueprint（免费云上线模板）
+# 使用方式：在 Render 上 New -> Blueprint，选择本仓库即可。
+# 注意：Render 免费 PostgreSQL 有有效期；缓存和分布式锁使用 Free Key Value。
+services:
+  - type: keyvalue
+    name: trade-app-kv
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+
+  - type: web
+    name: trade-app-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: PORT
+        value: "8000"
+      - key: BUSINESS_TIMEZONE
+        value: Asia/Shanghai
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRE_MINUTES
+        value: "30"
+      - key: JWT_REFRESH_EXPIRE_DAYS
+        value: "7"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trade-app-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: trade-app-kv
+          type: keyvalue
+          property: connectionString
+      - key: CACHE_ENABLED
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "10"
+      - key: DB_MAX_OVERFLOW
+        value: "20"
+    healthCheckPath: /api/v1/health
+
+  - type: web
+    name: trade-app-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    envVars:
+      # Free Web Service 通过 API 的公网 HTTPS URL 反向代理。
+      - key: API_UPSTREAM
+        fromService:
+          name: trade-app-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+databases:
+  - name: trade-app-db
+    plan: free
