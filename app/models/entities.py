@@ -16,6 +16,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.domain.demo_scenario import DemoScenarioStep
+from app.domain.generation import GenerationAttemptStatus
+from app.domain.roles import Role
 from app.domain.signal_lifecycle import SignalStatus
 from app.domain.state_machine import EventType, InstructionStatus, ItemStatus
 from app.models.base import Base
@@ -37,6 +39,9 @@ class DemoScenarioState(Base):
     rebuild_request_id: Mapped[str | None] = mapped_column(String(128))
     rebuild_actor_id: Mapped[str | None] = mapped_column(String(128))
     rebuild_reason: Mapped[str | None] = mapped_column(String(64))
+    real_v1_instruction_id: Mapped[str | None] = mapped_column(String(64))
+    real_v2_instruction_id: Mapped[str | None] = mapped_column(String(64))
+    real_attempt_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
@@ -190,3 +195,95 @@ class InstructionEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     instruction: Mapped[TradeInstruction] = relationship(back_populates="events")
+
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    username: Mapped[str] = mapped_column(String(64), primary_key=True)
+    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    role: Mapped[Role] = mapped_column(
+        Enum(Role, native_enum=False, length=16), nullable=False
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+
+class AccountStrategyConfig(Base):
+    __tablename__ = "account_strategy_configs"
+    __table_args__ = (
+        UniqueConstraint("account_id", "strategy_id", name="uq_account_strategy_config"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("trade_accounts.id"), index=True)
+    strategy_id: Mapped[str] = mapped_column(ForeignKey("strategies.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    config_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+    account: Mapped[TradeAccount] = relationship(lazy="joined")
+    strategy: Mapped[Strategy] = relationship(lazy="joined")
+
+
+class AccountStrategyConfigEvent(Base):
+    __tablename__ = "account_strategy_config_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    config_id: Mapped[int] = mapped_column(
+        ForeignKey("account_strategy_configs.id"), index=True
+    )
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+
+class BasketGenerationAttempt(Base):
+    __tablename__ = "basket_generation_attempts"
+    __table_args__ = (
+        UniqueConstraint("request_id", name="uq_generation_attempt_request_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    strategy_id: Mapped[str] = mapped_column(ForeignKey("strategies.id"), index=True)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("strategy_signals.id"), index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("trade_accounts.id"), index=True)
+    config_version: Mapped[int | None] = mapped_column(Integer)
+    input_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[GenerationAttemptStatus] = mapped_column(
+        Enum(GenerationAttemptStatus, native_enum=False, length=16),
+        nullable=False,
+        index=True,
+    )
+    instruction_id: Mapped[str | None] = mapped_column(
+        ForeignKey("trade_instructions.instruction_id"), nullable=True
+    )
+    error_message: Mapped[str | None] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+    instruction: Mapped[TradeInstruction | None] = relationship(lazy="joined")

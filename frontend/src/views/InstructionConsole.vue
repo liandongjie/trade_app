@@ -39,7 +39,9 @@ const health = ref<HealthResponse | null>(null)
 const summary = ref<DashboardSummary | null>(null)
 const strategies = ref<Strategy[]>([])
 const accounts = ref<TradeAccount[]>([])
+const PAGE_SIZE = 50
 const instructions = ref<InstructionSummary[]>([])
+const nextCursor = ref<string | null>(null)
 const signalStates = ref<Record<string, StrategySignalDisplayState>>({})
 const filters = ref<InstructionFilterValues>({ include_history: false })
 const initialLoading = ref(true)
@@ -153,16 +155,18 @@ async function loadPage(nextFilters: InstructionFilterValues = filters.value) {
     (error: unknown) => ({ ok: false as const, error }),
   )
   try {
-    const [nextHealth, nextSummary, nextStrategies, nextAccounts, nextInstructions] =
+    const [nextHealth, nextSummary, nextStrategies, nextAccounts, nextInstructionPage] =
       await Promise.all([
         getHealth(controller.signal),
         getDashboardSummary(controller.signal),
         getStrategies(controller.signal),
         getAccounts(controller.signal),
-        getInstructions(nextFilters, controller.signal),
+        getInstructions({ ...nextFilters, limit: PAGE_SIZE }, controller.signal),
       ])
     if (requestId !== pageRequestId) return
 
+    const nextInstructions = nextInstructionPage.items
+    nextCursor.value = nextInstructionPage.next_cursor
     const strategyIds = targetStrategyIds(nextInstructions, nextFilters.strategy_id)
     beginSignalStateLoad(strategyIds)
     health.value = nextHealth
@@ -237,6 +241,25 @@ async function loadPage(nextFilters: InstructionFilterValues = filters.value) {
 
 function applyFilters(nextFilters: InstructionFilterValues) {
   loadPage(nextFilters)
+}
+
+async function loadMore() {
+  if (!nextCursor.value || refreshing.value || initialLoading.value) return
+  refreshing.value = true
+  pageError.value = ''
+  try {
+    const page = await getInstructions({
+      ...filters.value,
+      limit: PAGE_SIZE,
+      cursor: nextCursor.value,
+    })
+    instructions.value = [...instructions.value, ...page.items]
+    nextCursor.value = page.next_cursor
+  } catch (error) {
+    pageError.value = readableError(error)
+  } finally {
+    refreshing.value = false
+  }
 }
 
 async function openDetail(instructionId: string) {
@@ -396,6 +419,10 @@ onBeforeUnmount(() => {
       @detail="openDetail"
       @action="openAction"
     />
+
+    <div v-if="nextCursor" class="load-more-row">
+      <el-button :loading="refreshing" @click="loadMore">加载更多</el-button>
+    </div>
 
     <InstructionDetailDrawer
       v-model="drawerVisible"

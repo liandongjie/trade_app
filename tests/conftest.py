@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.models import Base
+from tests.helpers import DEMO_CREDENTIALS, authorize
 
 
 @pytest.fixture
@@ -36,12 +37,20 @@ def app_factory(tmp_path: Path):
 def client(app_factory):
     app = app_factory()
     with TestClient(app) as test_client:
+        authorize(test_client, app, "demo_trader")
         yield test_client
 
 
 @pytest.fixture
-def fixed_client(client: TestClient):
-    response = client.post("/api/v1/demo/scenarios/fixed")
-    assert response.status_code == 200, response.text
-    return client
+def pm_client(app_factory):
+    app = app_factory()
+    with TestClient(app) as test_client:
+        authorize(test_client, app, "demo_pm")
+        yield test_client
 
+
+@pytest.fixture
+def fixed_client(pm_client: TestClient):
+    response = pm_client.post("/api/v1/demo/scenarios/fixed")
+    assert response.status_code == 200, response.text
+    return pm_client

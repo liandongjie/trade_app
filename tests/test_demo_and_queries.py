@@ -5,12 +5,13 @@ from fastapi.testclient import TestClient
 from app.domain.signal_lifecycle import SignalStatus
 from app.models import Strategy, StrategySignal
 from app.services.demo_service import load_fixed_scenario
+from tests.helpers import authorize
 from app.utils.time import business_day_utc_range
 
 
-def test_fixed_scenario_is_repeatable_and_reset_can_reload(client):
-    first = client.post("/api/v1/demo/scenarios/fixed")
-    second = client.post("/api/v1/demo/scenarios/fixed")
+def test_fixed_scenario_is_repeatable_and_reset_can_reload(pm_client):
+    first = pm_client.post("/api/v1/demo/scenarios/fixed")
+    second = pm_client.post("/api/v1/demo/scenarios/fixed")
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json()
     assert second.json()["strategies"] == 2
@@ -18,9 +19,9 @@ def test_fixed_scenario_is_repeatable_and_reset_can_reload(client):
     assert second.json()["signals"] == 3
     assert second.json()["instructions"] == 8
 
-    assert client.post("/api/v1/demo/reset").status_code == 200
-    assert client.get("/api/v1/instructions").json() == []
-    assert client.post("/api/v1/demo/scenarios/fixed").json() == first.json()
+    assert pm_client.post("/api/v1/demo/reset").status_code == 200
+    assert pm_client.get("/api/v1/instructions").json() == []
+    assert pm_client.post("/api/v1/demo/scenarios/fixed").json() == first.json()
 
 
 def test_demo_endpoints_are_forbidden_and_actions_adjusted(app_factory):
@@ -28,6 +29,7 @@ def test_demo_endpoints_are_forbidden_and_actions_adjusted(app_factory):
     with app.state.database.session() as session, session.begin():
         load_fixed_scenario(session, "Asia/Shanghai")
     with TestClient(app) as client:
+        authorize(client, app, "demo_pm")
         assert client.post("/api/v1/demo/reset").status_code == 403
         assert client.post("/api/v1/demo/scenarios/fixed").status_code == 403
         assert client.post(
@@ -97,6 +99,7 @@ def test_dashboard_today_uses_asia_shanghai_boundary(app_factory):
             ]
         )
     with TestClient(app) as client:
+        authorize(client, app, "demo_trader")
         response = client.get("/api/v1/dashboard/summary")
         assert response.status_code == 200
         assert response.json()["today_signal_count"] == 1

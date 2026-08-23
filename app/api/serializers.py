@@ -4,7 +4,15 @@ from app.domain.calculation import (
     calculate_turnover,
 )
 from app.domain.state_machine import allowed_actions
-from app.models import Strategy, StrategySignal, TradeAccount, TradeInstruction
+from app.models import (
+    AccountStrategyConfig,
+    AccountStrategyConfigEvent,
+    BasketGenerationAttempt,
+    Strategy,
+    StrategySignal,
+    TradeAccount,
+    TradeInstruction,
+)
 from app.utils.time import to_business_iso
 
 
@@ -110,6 +118,7 @@ def serialize_detail(
     versions: list[TradeInstruction],
     timezone_name: str,
     demo_mode: bool,
+    attempt: BasketGenerationAttempt | None = None,
 ) -> dict:
     result = serialize_instruction(instruction, timezone_name, demo_mode)
     result["generation_context"] = instruction.generation_context
@@ -141,6 +150,7 @@ def serialize_detail(
         }
         for event in sorted(instruction.events, key=lambda entry: entry.id)
     ]
+    result["generation_attempt"] = serialize_attempt(attempt, timezone_name)
     result["version_chain"] = [
         {
             "instruction_id": version.instruction_id,
@@ -152,3 +162,49 @@ def serialize_detail(
         for version in versions
     ]
     return result
+
+
+def serialize_config(config: AccountStrategyConfig, timezone_name: str) -> dict:
+    return {
+        "id": config.id,
+        "account_id": config.account_id,
+        "account_name": config.account.name,
+        "strategy_id": config.strategy_id,
+        "strategy_name": config.strategy.name,
+        "version": config.version,
+        "config_snapshot": config.config_snapshot,
+        "enabled": config.enabled,
+        "created_by": config.created_by,
+        "updated_by": config.updated_by,
+        "created_at": to_business_iso(config.created_at, timezone_name),
+        "updated_at": to_business_iso(config.updated_at, timezone_name),
+    }
+
+
+def serialize_config_event(
+    event: AccountStrategyConfigEvent, timezone_name: str
+) -> dict:
+    return {
+        "id": event.id,
+        "action": event.action,
+        "version": event.version,
+        "actor": event.actor,
+        "detail": event.detail,
+        "created_at": to_business_iso(event.created_at, timezone_name),
+    }
+
+
+def serialize_attempt(attempt: BasketGenerationAttempt | None, timezone_name: str) -> dict | None:
+    if attempt is None:
+        return None
+    return {
+        "id": attempt.id,
+        "request_id": attempt.request_id,
+        "status": attempt.status.value,
+        "config_version": attempt.config_version,
+        "instruction_id": attempt.instruction_id,
+        "error_message": attempt.error_message,
+        "actor": attempt.actor,
+        "created_at": to_business_iso(attempt.created_at, timezone_name),
+        "updated_at": to_business_iso(attempt.updated_at, timezone_name),
+    }

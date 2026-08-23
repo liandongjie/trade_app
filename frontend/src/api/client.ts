@@ -1,6 +1,8 @@
+import { accessToken, clearSession, saveSession } from '../stores/session'
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
 
-type QueryValue = string | boolean | undefined
+type QueryValue = string | number | boolean | undefined
 
 interface FastApiValidationIssue {
   loc?: Array<string | number>
@@ -12,6 +14,12 @@ interface ErrorPayload {
   message?: string
   detail?: FastApiValidationIssue[] | string
   blocking_reasons?: ApiBlockingReason[]
+}
+
+interface RefreshResponse {
+  access_token: string
+  username: string
+  role: 'PM' | 'TRADER'
 }
 
 export interface ApiBlockingReason {
@@ -29,6 +37,13 @@ export class ApiClientError extends Error {
     super(message)
     this.name = 'ApiClientError'
   }
+}
+
+let sessionExpiredHandler: (() => void) | null = null
+let refreshing: Promise<boolean> | null = null
+
+export function onSessionExpired(handler: () => void): void {
+  sessionExpiredHandler = handler
 }
 
 function buildQuery(query?: Record<string, QueryValue>): string {
@@ -80,6 +95,52 @@ async function parseError(response: Response): Promise<ApiClientError> {
   return new ApiClientError(`请求失败（HTTP ${response.status}）`, response.status)
 }
 
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...extra,
+  }
+  if (accessToken.value) headers.Authorization = `Bearer ${accessToken.value}`
+  return headers
+}
+
+function refreshAccessToken(): Promise<boolean> {
+  if (refreshing) return refreshing
+  refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+  })
+    .then(async (response) => {
+      if (!response.ok) return false
+      const payload = (await response.json()) as RefreshResponse
+      saveSession(payload.access_token, {
+        username: payload.username,
+        role: payload.role,
+      })
+      return true
+    })
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
+}
+
+async function requestWithRetry(
+  request: () => Promise<Response>,
+  retryOnUnauthorized: boolean,
+): Promise<Response> {
+  const response = await request()
+  if (response.status !== 401 || !retryOnUnauthorized) return response
+  if (await refreshAccessToken()) {
+    return request()
+  }
+  clearSession()
+  sessionExpiredHandler?.()
+  return response
+}
+
 export async function getJson<T>(
   path: string,
   query?: Record<string, QueryValue>,
@@ -87,10 +148,14 @@ export async function getJson<T>(
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE_URL}${path}${buildQuery(query)}`, {
-      signal,
-      headers: { Accept: 'application/json' },
-    })
+    response = await requestWithRetry(
+      () =>
+        fetch(`${API_BASE_URL}${path}${buildQuery(query)}`, {
+          signal,
+          headers: authHeaders(),
+        }),
+      true,
+    )
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiClientError('无法连接后端，请确认 FastAPI 服务已启动')
@@ -103,17 +168,41 @@ export async function postJson<T>(
   path: string,
   body: unknown,
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'POST',
-      signal,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
+    response = await requestWithRetry(
+      () =>
+        fetch(`${API_BASE_URL}${path}`, {
+          method: 'POST',
+          signal,
+          headers: authHeaders({ 'Content-Type': 'application/json', ...headers }),
+          body: JSON.stringify(body),
+        }),
+      true,
+    )
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiClientError('无法连接后端，请确认 FastAPI 服务已启动')
+  }
+  if (!response.ok) throw await parseError(response)
+  return (await response.json()) as T
+}
+
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await requestWithRetry(
+      () =>
+        fetch(`${API_BASE_URL}${path}`, {
+          method: 'PUT',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body),
+        }),
+      true,
+    )
+  } catch {
     throw new ApiClientError('无法连接后端，请确认 FastAPI 服务已启动')
   }
   if (!response.ok) throw await parseError(response)

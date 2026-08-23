@@ -137,7 +137,8 @@ def test_retry_preserves_execution_and_historic_error(fixed_client):
     ]
     event = after["events"][-1]
     assert event["event_type"] == "RETRIED"
-    assert event["detail"] == {
+    assert event["detail"]["request_id"] == response.headers["X-Request-ID"]
+    assert {key: value for key, value in event["detail"].items() if key != "request_id"} == {
         "reason": "下游恢复，继续执行",
         "previous_error_message": "部分成交后模拟异常",
     }
@@ -174,14 +175,17 @@ def test_all_trader_actions_allow_missing_or_empty_reason(
 
     result_id = response.json()["instruction_id"]
     detail = fixed_client.get(f"/api/v1/instructions/{result_id}").json()
-    event_detail = detail["events"][-1]["detail"]
+    event_detail = dict(detail["events"][-1]["detail"])
+    assert event_detail.pop("request_id") == response.headers["X-Request-ID"]
     assert "reason" not in event_detail
     if action in {"confirm", "cancel"}:
         assert event_detail == {}
     elif action == "rebuild":
         assert event_detail == {"rebuild_from_id": instruction_id}
         old = fixed_client.get(f"/api/v1/instructions/{instruction_id}").json()
-        assert old["events"][-1]["detail"] == {"replaced_by_id": result_id}
+        old_event_detail = dict(old["events"][-1]["detail"])
+        assert old_event_detail.pop("request_id") == response.headers["X-Request-ID"]
+        assert old_event_detail == {"replaced_by_id": result_id}
     else:
         assert event_detail == {"previous_error_message": "模拟下游拒绝"}
     if action == "cancel":

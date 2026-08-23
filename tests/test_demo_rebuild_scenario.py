@@ -6,8 +6,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 
 from app.domain.demo_scenario import DemoScenarioStep
-from app.models import DemoScenarioState, StrategySignal, TradeInstruction
+from app.models import (
+    BasketGenerationAttempt,
+    DemoScenarioState,
+    InstructionEvent,
+    StrategySignal,
+    TradeInstruction,
+)
 from app.services import demo_rebuild_scenario_service as service
+from tests.helpers import authorize
 from app.services.errors import BusinessError
 
 
@@ -62,12 +69,12 @@ def test_reset_is_deterministic_get_is_read_only_and_schema_is_fixed(client):
     assert first["scenario_step"] == "V1_BASKET_EXECUTING"
     assert first["scenario_time"] == "2026-07-30T10:14:30+08:00"
     assert first["scenario_version"] == 1
-    assert first["latest_signal"]["signal_id"] == "SIG-DEMO-V1"
+    assert first["latest_signal"]["signal_id"] == "SIG-DEMO-REAL-V1"
     assert first["current_basket"] == {
-        "basket_id": "INS-DEMO-V1",
-        "used_signal_id": "SIG-DEMO-V1",
+        "basket_id": "INS-DEMO-REAL-V1",
+        "used_signal_id": "SIG-DEMO-REAL-V1",
         "trigger_type": "AUTO_SIGNAL",
-        "generation_attempt_id": "ATTEMPT-AUTO-001",
+        "generation_attempt_id": "ATT-DEMO-AUTO-V1",
         "generated_at": "2026-07-30T09:20:02+08:00",
         "execution_started_at": "2026-07-30T09:31:00+08:00",
         "status": "EXECUTING",
@@ -154,6 +161,39 @@ def test_complete_flow_versions_order_guard_and_idempotency(client):
     assert len(result["behavior_logs"]) == 9
 
 
+def test_demo_rebuild_uses_one_request_id_for_http_attempt_and_events(client):
+    request_id = "REQ-DEMO-001"
+    reset(client)
+    run_to_account_refreshed(client)
+    response = client.post(
+        f"{BASE}/rebuild",
+        headers={"X-Request-ID": request_id},
+        json={**REBUILD_REQUEST, "request_id": request_id},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["X-Request-ID"] == request_id
+
+    with client.app.state.database.session() as session:
+        attempt = session.scalar(
+            select(BasketGenerationAttempt).where(
+                BasketGenerationAttempt.instruction_id == service.REAL_V2_INSTRUCTION_ID
+            )
+        )
+        events = list(
+            session.scalars(
+                select(InstructionEvent).where(
+                    InstructionEvent.instruction_id.in_(
+                        [service.REAL_V1_INSTRUCTION_ID, service.REAL_V2_INSTRUCTION_ID]
+                    ),
+                    InstructionEvent.event_type == "REBUILT",
+                )
+            )
+        )
+        assert attempt.request_id == request_id
+        assert len(events) == 2
+        assert {event.detail["request_id"] for event in events} == {request_id}
+
+
 def test_rebuild_gate_errors_and_blocking_reason_order(client):
     initial = reset(client)
     response = client.post(f"{BASE}/rebuild", json=REBUILD_REQUEST)
@@ -220,43 +260,42 @@ def test_fixed_snapshots_generation_and_decimal_strings(client):
         "SIM001.SZ", "SIM002.SZ", "SIM003.SZ", "SIM004.SZ"
     ]
     assert refreshed["config_snapshot"] == {
-        "config_id": "CFG-DEMO-001",
-        "product_id": "DEMO_PRODUCT_STOCK_BROKER",
-        "account_id": "ACC-DEMO-01",
-        "alpha": "500A@PM-DEMO",
-        "sub_strategy": "SUB-DEMO-01",
+        "config_id": "1",
+        "account_id": "ACC-DEMO-REAL",
+        "strategy_id": "STRAT-DEMO-REAL",
+        "version": 1,
+        "config_snapshot": {"cash_reserve_ratio": "0.05"},
         "enabled": True,
-        "signal_type": "WEIGHT",
-        "bmk": "Asset",
-        "coefficient": "1.000",
-        "forbidden_symbols": [],
-        "trade_start_time": "09:30:00",
-        "trade_end_time": "15:00:00",
         "updated_at": "2026-07-30T09:15:00+08:00",
         "valid": True,
     }
 
     generation = client.post(f"{BASE}/rebuild", json=REBUILD_REQUEST).json()["generation"]
-    assert generation["attempt_id"] == "ATTEMPT-REBUILD-001"
-    assert generation["basket_id"] == "INS-DEMO-V2"
+    assert generation["attempt_id"] == "ATT-DEMO-REBUILD-V2"
+    assert generation["basket_id"] == "INS-DEMO-REAL-V2"
     assert [item["symbol"] for item in generation["theoretical_adjustments"]] == [
         "SIM001.SZ", "SIM002.SZ", "SIM003.SZ", "SIM004.SZ"
     ]
-    assert generation["executable_orders"] == [
-        {"symbol": "SIM004.SZ", "side": "BUY", "quantity": 80000, "price": "50.00", "amount": "4000000.00"}
+    assert generation["executable_orders"] == generation["theoretical_adjustments"]
+    assert [item["side"] for item in generation["executable_orders"]] == [
+        "SELL", "SELL", "SELL", "BUY"
     ]
-    assert [item["reason"] for item in generation["excluded_items"]] == [
-        "T1_NOT_SELLABLE", "T1_NOT_SELLABLE", "T1_NOT_SELLABLE"
-    ]
-    assert generation["warnings"] == [
-        {"code": "TARGET_NOT_FULLY_REACHED", "message": "可用资金不足，未完全达到SIM004.SZ目标权重"}
-    ]
-    assert generation["totals"] == {"buy_amount": "4000000.00", "sell_amount": "0.00"}
+    sim004 = next(
+        item for item in generation["executable_orders"] if item["symbol"] == "SIM004.SZ"
+    )
+    assert sim004 == {
+        "symbol": "SIM004.SZ",
+        "side": "BUY",
+        "quantity": 103000,
+        "price": "50.0000",
+        "amount": "5150000.00",
+    }
+    assert generation["excluded_items"] == []
+    assert generation["warnings"] == []
+    assert generation["totals"] == {"buy_amount": "5150000.00", "sell_amount": "1650000.00"}
     for item in generation["theoretical_adjustments"] + generation["executable_orders"]:
         assert isinstance(item["price"], str)
         assert isinstance(item["amount"], str)
-
-
 def test_reset_clears_idempotency_and_allows_fixed_request_ids_again(client):
     initial = reset(client)
     run_to_account_refreshed(client)
@@ -294,6 +333,9 @@ def test_demo_routes_are_hidden_from_openapi_when_disabled(app_factory):
         assert not any(path.startswith("/api/v1/demo/scenarios") for path in paths)
         assert client.get(BASE).status_code == 404
         assert client.post(f"{BASE}/reset").status_code == 404
+        # 未登录先 401；登录后仍被 DEMO_MODE_DISABLED 拒绝（403）。
+        assert client.post("/api/v1/demo/scenarios/fixed").status_code == 401
+        authorize(client, disabled, "demo_pm")
         assert client.post("/api/v1/demo/scenarios/fixed").status_code == 403
     with TestClient(enabled) as client:
         paths = client.get("/openapi.json").json()["paths"]
@@ -309,13 +351,34 @@ def test_scenario_actions_do_not_change_production_instructions_or_signals(fixed
     reset(fixed_client)
     run_to_account_refreshed(fixed_client)
     fixed_client.post(f"{BASE}/rebuild", json=REBUILD_REQUEST)
-    assert fixed_client.get("/api/v1/instructions", params={"include_history": "true"}).json() == before_instructions
-    assert fixed_client.get("/api/v1/signals").json() == before_signals
+    after_instructions = fixed_client.get("/api/v1/instructions", params={"include_history": "true"}).json()
+    after_signals = fixed_client.get("/api/v1/signals").json()
+
+    def is_production(instruction: dict) -> bool:
+        return not instruction["instruction_id"].startswith("INS-DEMO-REAL-")
+
+    # 场景操作只能新增 STRAT-DEMO-REAL 家族的真实链路行，不能改动其他生产数据。
+    assert [i for i in after_instructions if is_production(i)] == [
+        i for i in before_instructions if is_production(i)
+    ]
+    assert [s for s in after_signals if not s["id"].startswith("SIG-DEMO-REAL-")] == [
+        s for s in before_signals if not s["id"].startswith("SIG-DEMO-REAL-")
+    ]
+    assert {i["instruction_id"] for i in after_instructions if not is_production(i)} == {
+        "INS-DEMO-REAL-V1",
+        "INS-DEMO-REAL-V2",
+    }
+    assert {s["id"] for s in after_signals if s["id"].startswith("SIG-DEMO-REAL-")} == {
+        "SIG-DEMO-REAL-V1",
+        "SIG-DEMO-REAL-V2",
+    }
     with app.state.database.session() as session:
-        assert session.scalar(select(func.count()).select_from(TradeInstruction)) == len(before_instructions)
-        assert session.scalar(select(func.count()).select_from(StrategySignal)) == len(before_signals)
-
-
+        production_count = session.scalar(
+            select(func.count())
+            .select_from(TradeInstruction)
+            .where(TradeInstruction.instruction_id.not_like("INS-DEMO-REAL-%"))
+        )
+        assert production_count == len([i for i in before_instructions if is_production(i)])
 def test_stale_version_is_reread_and_same_request_is_idempotent(app_factory, monkeypatch):
     app = app_factory()
     with app.state.database.session() as session, session.begin():

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.domain.state_machine import InstructionStatus
@@ -19,10 +19,11 @@ def list_instructions(
     end_time: datetime | None = None,
     instruction_id: str | None = None,
     include_history: bool = False,
-) -> list[TradeInstruction]:
-    statement = select(TradeInstruction).options(
-        selectinload(TradeInstruction.items), selectinload(TradeInstruction.events)
-    )
+    limit: int | None = None,
+    cursor_after: tuple[datetime, str] | None = None,
+) -> tuple[list[TradeInstruction], bool]:
+    # 列表只需要明细做方向进度展示；行为日志留在详情接口，避免每页多一次子查询。
+    statement = select(TradeInstruction).options(selectinload(TradeInstruction.items))
     if strategy_id:
         statement = statement.where(TradeInstruction.strategy_id == strategy_id)
     if account_id:
@@ -37,7 +38,25 @@ def list_instructions(
         statement = statement.where(TradeInstruction.instruction_id == instruction_id)
     if not include_history:
         statement = statement.where(TradeInstruction.replaced_by_id.is_(None))
-    return list(session.scalars(statement.order_by(TradeInstruction.generated_at.desc())))
+    if cursor_after is not None:
+        cursor_time, cursor_id = cursor_after
+        statement = statement.where(
+            or_(
+                TradeInstruction.generated_at < cursor_time,
+                and_(
+                    TradeInstruction.generated_at == cursor_time,
+                    TradeInstruction.instruction_id < cursor_id,
+                ),
+            )
+        )
+    statement = statement.order_by(
+        TradeInstruction.generated_at.desc(), TradeInstruction.instruction_id.desc()
+    )
+    if limit is not None:
+        rows = list(session.scalars(statement.limit(limit + 1)))
+        has_more = len(rows) > limit
+        return rows[:limit], has_more
+    return list(session.scalars(statement)), False
 
 
 def get_instruction_detail(session: Session, instruction_id: str) -> TradeInstruction:
@@ -55,16 +74,20 @@ def get_instruction_detail(session: Session, instruction_id: str) -> TradeInstru
 
 
 def version_chain(session: Session, instruction: TradeInstruction) -> list[TradeInstruction]:
-    return list(
-        session.scalars(
-            select(TradeInstruction)
-            .where(
-                TradeInstruction.signal_id == instruction.signal_id,
-                TradeInstruction.account_id == instruction.account_id,
-            )
-            .order_by(TradeInstruction.version)
-        )
-    )
+    chain = [instruction]
+    current = instruction
+    while current.rebuild_from_id:
+        current = session.get(TradeInstruction, current.rebuild_from_id)
+        if current is None:
+            break
+        chain.insert(0, current)
+    current = instruction
+    while current.replaced_by_id:
+        current = session.get(TradeInstruction, current.replaced_by_id)
+        if current is None:
+            break
+        chain.append(current)
+    return chain
 
 
 def dashboard_summary(session: Session, timezone_name: str) -> dict:

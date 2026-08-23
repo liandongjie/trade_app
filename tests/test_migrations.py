@@ -10,8 +10,8 @@ from app.config import get_settings
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL_REVISION = "241d0e5dd115"
 SIGNAL_PREVIOUS_REVISION = "8a6c2f1d9b4e"
-PREVIOUS_HEAD_REVISION = "b7e4a9c2d613"
-HEAD_REVISION = "c3f8e1a4d902"
+DEMO_PREVIOUS_HEAD_REVISION = "a4b5c6d7e8f9"
+HEAD_REVISION = "b6c7d8e9f0a1"
 
 
 def _upgrade(monkeypatch, database_path: Path, revision: str) -> str:
@@ -123,6 +123,23 @@ def test_existing_initial_database_backfills_product_and_updated_at(monkeypatch,
     assert revision == HEAD_REVISION
 
 
+def test_alembic_creates_missing_relative_sqlite_parent(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    database_path = Path("nested") / "trade.db"
+    database_url = f"sqlite:///./{database_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    alembic_config = Config(str(ROOT / "alembic.ini"))
+    alembic_config.set_main_option("script_location", str(ROOT / "migrations"))
+    try:
+        command.upgrade(alembic_config, "head")
+    finally:
+        get_settings.cache_clear()
+
+    assert database_path.parent.is_dir()
+    assert database_path.is_file()
+
+
 def test_fresh_database_upgrades_directly_to_head(monkeypatch, tmp_path):
     database_path = tmp_path / "fresh.db"
     database_url = _upgrade(monkeypatch, database_path, "head")
@@ -169,9 +186,9 @@ def test_signal_lifecycle_migration_can_downgrade_and_upgrade(monkeypatch, tmp_p
     assert {"status", "error_message", "available_at", "updated_at"} <= upgraded_columns
 
 
-def test_demo_scenario_migration_only_adds_its_table_and_round_trips(monkeypatch, tmp_path):
+def test_latest_migrations_add_new_tables_and_round_trip(monkeypatch, tmp_path):
     database_path = tmp_path / "demo-scenario.db"
-    database_url = _upgrade(monkeypatch, database_path, PREVIOUS_HEAD_REVISION)
+    database_url = _upgrade(monkeypatch, database_path, DEMO_PREVIOUS_HEAD_REVISION)
     engine = create_engine(database_url)
     before_tables = set(inspect(engine).get_table_names())
     before_columns = {
@@ -184,7 +201,12 @@ def test_demo_scenario_migration_only_adds_its_table_and_round_trips(monkeypatch
     _upgrade(monkeypatch, database_path, "head")
     engine = create_engine(database_url)
     inspector = inspect(engine)
-    assert set(inspector.get_table_names()) == before_tables | {"demo_scenario_states"}
+    assert set(inspector.get_table_names()) == before_tables | {
+        "users",
+        "account_strategy_configs",
+        "account_strategy_config_events",
+        "basket_generation_attempts",
+    }
     assert {
         "scenario_id",
         "current_step",
@@ -196,18 +218,31 @@ def test_demo_scenario_migration_only_adds_its_table_and_round_trips(monkeypatch
         "rebuild_request_id",
         "rebuild_actor_id",
         "rebuild_reason",
+        "real_v1_instruction_id",
+        "real_v2_instruction_id",
+        "real_attempt_id",
         "created_at",
         "updated_at",
     } == {column["name"] for column in inspector.get_columns("demo_scenario_states")}
-    assert before_columns == {
+    after_columns = {
         table: [column["name"] for column in inspector.get_columns(table)]
         for table in before_columns
     }
+    assert after_columns["demo_scenario_states"] == before_columns["demo_scenario_states"] + [
+        "real_v1_instruction_id",
+        "real_v2_instruction_id",
+        "real_attempt_id",
+    ]
+    assert all(
+        after_columns[table] == before_columns[table]
+        for table in before_columns
+        if table != "demo_scenario_states"
+    )
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
     engine.dispose()
 
-    _downgrade(monkeypatch, database_path, PREVIOUS_HEAD_REVISION)
+    _downgrade(monkeypatch, database_path, DEMO_PREVIOUS_HEAD_REVISION)
     engine = create_engine(database_url)
     assert set(inspect(engine).get_table_names()) == before_tables
     engine.dispose()

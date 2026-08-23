@@ -1,13 +1,23 @@
 <script setup lang="ts">
-import InstructionConsole from './views/InstructionConsole.vue'
-import DemoRebuildScenario from './views/DemoRebuildScenario.vue'
-
-const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
-const isDemoRebuildScenario = currentPath === '/demo/rebuild-scenario'
+import AppHeader from './components/AppHeader.vue'
 </script>
 
 <template>
-  <DemoRebuildScenario v-if="isDemoRebuildScenario" />
-  <InstructionConsole v-else />
+  <div class="app-shell">
+    <AppHeader />
+    <main class="app-main">
+      <router-view />
+    </main>
+  </div>
 </template>
 
+<style>
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.app-main {
+  flex: 1;
+}
+</style>

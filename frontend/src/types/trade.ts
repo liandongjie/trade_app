@@ -187,6 +187,7 @@ export interface InstructionVersion {
 }
 
 export interface InstructionDetail extends InstructionSummary {
+  generation_attempt: GenerationAttempt | null
   generation_context: GenerationContext
   items: InstructionItem[]
   events: InstructionEvent[]
@@ -201,4 +202,47 @@ export interface InstructionFilters {
   start_time?: string
   end_time?: string
   include_history: boolean
+}
+
+export interface InstructionPage {
+  items: InstructionSummary[]
+  next_cursor: string | null
+}
+
+export type GenerationAttemptStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED'
+
+export interface GenerationAttempt {
+  id: number
+  request_id: string | null
+  status: GenerationAttemptStatus
+  config_version: number | null
+  instruction_id: string | null
+  error_message: string | null
+  actor: string | null
+  created_at: IsoDateTimeString
+  updated_at: IsoDateTimeString
+}
+
+export interface AccountStrategyConfig {
+  id: number
+  account_id: string
+  account_name: string
+  strategy_id: string
+  strategy_name: string
+  version: number
+  config_snapshot: Record<string, unknown>
+  enabled: boolean
+  created_by: string
+  updated_by: string
+  created_at: IsoDateTimeString
+  updated_at: IsoDateTimeString
+}
+
+export interface AccountStrategyConfigEvent {
+  id: number
+  action: string
+  version: number
+  actor: string
+  detail: Record<string, unknown>
+  created_at: IsoDateTimeString
 }

@@ -74,21 +74,18 @@ export interface DemoAccountSnapshot {
 
 export interface DemoConfigSnapshot {
   config_id: string
-  product_id: string
   account_id: string
-  alpha: string
-  sub_strategy: string
+  strategy_id: string
+  version: number
+  config_snapshot: {
+    cash_reserve_ratio?: DecimalString
+    constraints?: Record<string, unknown>
+    banned_symbols?: string[]
+  }
   enabled: boolean
-  signal_type: 'WEIGHT'
-  bmk: string
-  coefficient: DecimalString
-  forbidden_symbols: string[]
-  trade_start_time: string
-  trade_end_time: string
   updated_at: IsoDateTimeString
   valid: boolean
 }
-
 export interface DemoGenerationOrder {
   symbol: string
   side: DemoTradeSide
