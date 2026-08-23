@@ -10,7 +10,7 @@ defineProps<{ logs: DemoBehaviorLog[] }>()
   <section class="demo-panel demo-log-panel">
     <div class="demo-panel-heading">
       <div>
-        <p class="demo-section-kicker">BEHAVIOR LOGS</p>
+        <p class="demo-section-kicker">操作记录</p>
         <h2>场景行为日志</h2>
       </div>
       <span class="result-count">{{ logs.length }} 条</span>

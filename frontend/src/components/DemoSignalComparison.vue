@@ -46,10 +46,10 @@ function weightText(weight: DemoSignalWeight | null): string {
   <section class="demo-panel demo-signal-panel">
     <div class="demo-panel-heading">
       <div>
-        <p class="demo-section-kicker">SIGNAL COMPARISON</p>
+        <p class="demo-section-kicker">信号对比</p>
         <h2>信号权重对比</h2>
       </div>
-      <el-tag type="info" effect="plain">固定Demo基准</el-tag>
+      <el-tag type="info" effect="plain">演示基准</el-tag>
     </div>
 
     <div class="demo-signal-meta">

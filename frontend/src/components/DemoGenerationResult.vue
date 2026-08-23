@@ -14,8 +14,8 @@ function sideText(side: DemoTradeSide): string {
   <section class="demo-panel demo-generation-panel">
     <div class="demo-panel-heading">
       <div>
-        <p class="demo-section-kicker">DETERMINISTIC OUTPUT</p>
-        <h2>固定生成结果</h2>
+        <p class="demo-section-kicker">生成结果</p>
+        <h2>重建结果</h2>
       </div>
     </div>
     <el-empty v-if="!generation" description="尚未发起重新生成" :image-size="64" />

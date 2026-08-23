@@ -171,7 +171,7 @@ async function confirmReset() {
 async function confirmStopAndCancel() {
   try {
     await ElMessageBox.confirm(
-      '将停止继续发送旧篮子委托，并推进固定Demo撤单流程；已成交部分不会回滚。这不是真实交易操作。',
+      '将停止继续发送旧篮子委托，并推进预设撤单流程；已成交部分不会回滚。这不是真实交易操作。',
       '停止并撤销当前篮子（演示）',
       { type: 'warning', confirmButtonText: '确认演示撤单', cancelButtonText: '取消' },
     )
@@ -185,7 +185,7 @@ async function confirmStopAndCancel() {
 async function confirmRebuild() {
   try {
     await ElMessageBox.confirm(
-      '将使用SIG-DEMO-V2、当前账户快照和当前配置快照重新计算完整篮子；不处理旧篮子剩余部分，并返回固定Demo生成结果。',
+      '将使用SIG-DEMO-V2、当前账户快照和当前配置快照重新计算完整篮子；不处理旧篮子剩余部分，并返回预设生成结果。',
       '使用最新数据重新生成',
       { type: 'warning', confirmButtonText: '确认重新生成', cancelButtonText: '取消' },
     )
@@ -212,7 +212,7 @@ onBeforeUnmount(() => {
   <main class="console-page demo-scenario-page">
     <header class="page-header demo-page-header">
       <div>
-        <p class="eyebrow">DETERMINISTIC DEMO · NO REAL TRADING</p>
+        <p class="eyebrow">重建流程演示</p>
         <h1>取消后重建流程演示</h1>
         <p class="page-subtitle">部分成交后停止旧篮子、完成撤单、刷新账户并按最新信号重新生成</p>
       </div>
@@ -223,9 +223,9 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="demo-banner-grid">
-      <el-alert title="确定性Demo" description="所有步骤和结果均为固定演示编排。" type="warning" :closable="false" show-icon />
+      <el-alert title="演示数据" description="使用预设业务数据推进流程。" type="warning" :closable="false" show-icon />
       <el-alert title="不连接真实交易系统" description="页面不会调用真实柜台、账户或PM接口。" type="info" :closable="false" show-icon />
-      <el-alert title="非真实篮子算法" description="固定生成结果不代表公司真实篮子生成算法。" type="info" :closable="false" show-icon />
+      <el-alert title="非真实篮子算法" description="页面结果仅用于说明流程，不代表任何真实交易算法。" type="info" :closable="false" show-icon />
     </div>
 
     <el-alert
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-else-if="environmentUnavailable" class="demo-panel demo-state-panel">
-      <el-result icon="warning" title="当前环境未启用重建流程Demo" sub-title="该环境没有注册确定性场景控制接口。">
+      <el-result icon="warning" title="当前环境未启用重建流程演示" sub-title="该环境没有注册确定性场景控制接口。">
         <template #extra><el-button tag="a" href="/">返回交易指令监控台</el-button></template>
       </el-result>
     </section>
@@ -262,7 +262,7 @@ onBeforeUnmount(() => {
       <section class="demo-panel demo-scenario-toolbar">
         <div class="demo-toolbar-title">
           <div>
-            <p class="demo-section-kicker">SCENARIO WORKSPACE</p>
+            <p class="demo-section-kicker">场景控制</p>
             <h2>部分成交后按最新信号重新生成</h2>
           </div>
           <el-tag :type="demoStepMeta[scenario.scenario_step].tone" size="large">
@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="demo-panel demo-step-panel">
-        <div class="demo-panel-heading"><div><p class="demo-section-kicker">MANUAL FLOW</p><h2>场景步骤</h2></div></div>
+        <div class="demo-panel-heading"><div><p class="demo-section-kicker">操作步骤</p><h2>场景步骤</h2></div></div>
         <ol class="demo-steps">
           <li
             v-for="(step, index) in demoScenarioSteps"
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 
       <div class="demo-two-column-grid">
         <section class="demo-panel">
-          <div class="demo-panel-heading"><div><p class="demo-section-kicker">CURRENT BASKET</p><h2>当前篮子摘要</h2></div></div>
+          <div class="demo-panel-heading"><div><p class="demo-section-kicker">当前篮子</p><h2>当前篮子摘要</h2></div></div>
           <el-descriptions :column="2" border class="demo-descriptions">
             <el-descriptions-item label="篮子ID"><code>{{ scenario.current_basket.basket_id }}</code></el-descriptions-item>
             <el-descriptions-item label="使用信号"><code>{{ scenario.current_basket.used_signal_id }}</code></el-descriptions-item>
@@ -311,7 +311,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="demo-panel">
-          <div class="demo-panel-heading"><div><p class="demo-section-kicker">ORDER GUARD</p><h2>停止与撤单状态</h2></div></div>
+          <div class="demo-panel-heading"><div><p class="demo-section-kicker">撤单状态</p><h2>停止与撤单状态</h2></div></div>
           <div class="demo-metric-grid">
             <div><span>停止提交</span><strong>{{ booleanText(scenario.order_guard.submission_stopped) }}</strong></div>
             <div><span>活动委托</span><strong>{{ scenario.order_guard.reported_count }}</strong></div>

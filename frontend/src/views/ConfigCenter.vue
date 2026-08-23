@@ -112,7 +112,7 @@ onMounted(() => loadConfigs())
   <main class="config-page">
     <header class="page-header">
       <div>
-        <p class="eyebrow">PRIVATE FUND · PM WORKSPACE</p>
+        <p class="eyebrow">账户策略配置</p>
         <h1>账户策略配置中心</h1>
         <p class="page-subtitle">
           基金经理维护「产品/账户 × 策略」的生成参数，最新配置进入下一次指令生成的快照

@@ -560,7 +560,7 @@ def retry_instruction(
     previous_error_message = instruction.error_message
     previous = instruction.status
 
-    # 当前 MVP 临时规则：缺少真实订单与在途状态时，仅将 ERROR 恢复为 CONFIRMED。
+    # 当前实现：缺少真实订单与在途状态时，仅将 ERROR 恢复为 CONFIRMED。
     # 已成交数量和金额是交易事实，重试不得回退。
     instruction.status = InstructionStatus.CONFIRMED
     instruction.error_message = None
