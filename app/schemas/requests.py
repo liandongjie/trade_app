@@ -40,3 +40,12 @@ class DemoSignalRequest(BaseModel):
         if sum((weight.target_weight for weight in weights), Decimal("0")) > Decimal("1"):
             raise ValueError("目标权重之和不能超过 1")
         return weights
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AccountStrategyConfigRequest(BaseModel):
+    config_snapshot: dict = Field(default_factory=dict)

@@ -22,6 +22,7 @@ from app.domain.state_machine import (
     action_is_allowed,
 )
 from app.models import (
+    AccountStrategyConfig,
     InstructionEvent,
     StrategyAccountBinding,
     StrategySignal,
@@ -29,13 +30,15 @@ from app.models import (
     TradeInstruction,
     TradeInstructionItem,
 )
+from app.services.attempt_service import mark_succeeded, start_attempt
+from app.services.config_service import latest_config
 from app.services.errors import BusinessError
+from app.services.request_context import current_request_id
 from app.utils.time import ensure_utc, utc_now
 
 
 InstructionIdFactory = Callable[[str, str, int], str]
-
-
+AttemptIdFactory = Callable[[str, str, int], str]
 def _default_instruction_id(_signal_id: str, _account_id: str, _version: int) -> str:
     return f"INS-{uuid4()}"
 
@@ -91,32 +94,65 @@ def _event(
     detail: dict | None = None,
     created_at=None,
 ) -> None:
+    merged = dict(detail or {})
+    request_id = current_request_id()
+    if request_id and "request_id" not in merged:
+        merged["request_id"] = request_id
     instruction.events.append(
         InstructionEvent(
             event_type=event_type,
             from_status=from_status,
             to_status=to_status,
             actor=actor,
-            detail=detail or {},
+            detail=merged,
             created_at=ensure_utc(created_at or utc_now()),
         )
     )
 
 
 def _detail_with_reason(reason: str | None, **detail) -> dict:
+    merged = detail
     if reason is not None:
-        detail["reason"] = reason
-    return detail
+        merged = {**merged, "reason": reason}
+    return {key: value for key, value in merged.items() if value is not None}
 
 
-def _generation_context(account: TradeAccount) -> dict:
+def _generation_context(
+    account: TradeAccount, config: AccountStrategyConfig | None = None
+) -> dict:
     # 快照必须深拷贝为纯 JSON 数据，后续账户变化不能污染历史指令。
-    return {
+    context = {
         "total_assets": str(account.total_assets),
         "cash_reserve_ratio": str(account.cash_reserve_ratio),
         "holdings": deepcopy(account.holdings_snapshot),
         "constraints": deepcopy(account.constraints_snapshot),
     }
+    if config is not None:
+        context["account_strategy_config"] = {
+            "config_id": config.id,
+            "config_version": config.version,
+            "config_snapshot": deepcopy(config.config_snapshot),
+        }
+    return context
+
+
+def _effective_parameters(
+    account: TradeAccount, config: AccountStrategyConfig | None
+) -> tuple[Decimal, dict, list[dict]]:
+    cash_reserve_ratio = account.cash_reserve_ratio
+    constraints = dict(account.constraints_snapshot)
+    banned: set[str] = set()
+    if config is not None:
+        snapshot = config.config_snapshot
+        raw_reserve = snapshot.get("cash_reserve_ratio")
+        if raw_reserve is not None:
+            cash_reserve_ratio = as_decimal(raw_reserve)
+        constraints.update(snapshot.get("constraints") or {})
+        banned = set(snapshot.get("banned_symbols") or [])
+    holdings = [
+        entry for entry in account.holdings_snapshot if entry["symbol"] not in banned
+    ]
+    return cash_reserve_ratio, constraints, holdings
 
 
 def _new_instruction(
@@ -130,14 +166,22 @@ def _new_instruction(
     generated_at,
     rebuild_from_id: str | None = None,
     add_generated_event: bool = True,
+    config: AccountStrategyConfig | None = None,
+    context: dict | None = None,
 ) -> TradeInstruction:
-    context = _generation_context(account)
+    if context is None:
+        context = _generation_context(account, config)
+    cash_reserve_ratio, constraints, holdings = _effective_parameters(account, config)
+    weights = signal.weights_snapshot
+    if config is not None and config.config_snapshot.get("banned_symbols"):
+        banned = set(config.config_snapshot["banned_symbols"])
+        weights = [weight for weight in weights if weight["symbol"] not in banned]
     basket = calculate_basket(
         total_assets=account.total_assets,
-        cash_reserve_ratio=account.cash_reserve_ratio,
-        holdings=context["holdings"],
-        constraints=context["constraints"],
-        weights=signal.weights_snapshot,
+        cash_reserve_ratio=cash_reserve_ratio,
+        holdings=holdings,
+        constraints=constraints,
+        weights=weights,
     )
     instruction = TradeInstruction(
         instruction_id=instruction_id,
@@ -190,6 +234,7 @@ def generate_instructions_for_signal(
     actor: str = "demo_user",
     generated_at=None,
     id_factory: InstructionIdFactory = _default_instruction_id,
+    attempt_id_factory: AttemptIdFactory | None = None,
 ) -> list[TradeInstruction]:
     generated_at = ensure_utc(generated_at or utc_now())
     accounts = session.scalars(
@@ -207,17 +252,33 @@ def generate_instructions_for_signal(
     ).all()
     instructions = []
     for account in accounts:
-        instructions.append(
-            _new_instruction(
-                session,
-                signal=signal,
-                account=account,
-                version=1,
-                instruction_id=id_factory(signal.id, account.id, 1),
-                actor=actor,
-                generated_at=generated_at,
-            )
+        config = latest_config(session, account.id, signal.strategy_id)
+        context = _generation_context(account, config)
+        attempt = start_attempt(
+            session,
+            strategy_id=signal.strategy_id,
+            signal_id=signal.id,
+            account_id=account.id,
+            config_version=config.version if config else None,
+            input_snapshot=context,
+            actor=actor,
+            attempt_id=attempt_id_factory(signal.id, account.id, 1) if attempt_id_factory else None,
+            # 一次信号发布会生成多账户 attempt，不能把单笔幂等键复用于整批记录。
+            inherit_request_id=False,
         )
+        instruction = _new_instruction(
+            session,
+            signal=signal,
+            account=account,
+            version=1,
+            instruction_id=id_factory(signal.id, account.id, 1),
+            actor=actor,
+            generated_at=generated_at,
+            config=config,
+            context=context,
+        )
+        mark_succeeded(session, attempt, instruction.instruction_id)
+        instructions.append(instruction)
     session.flush()
     return instructions
 
@@ -258,6 +319,9 @@ def rebuild_instruction(
     actor: str = "demo_user",
     now=None,
     id_factory: InstructionIdFactory = _default_instruction_id,
+    request_id: str | None = None,
+    attempt_id_factory: AttemptIdFactory | None = None,
+    signal: StrategySignal | None = None,
 ) -> TradeInstruction:
     old = _get_instruction(session, instruction_id)
     _require_action(old, Action.REBUILD)
@@ -268,15 +332,29 @@ def rebuild_instruction(
             current_status=old.status.value,
         )
     account = session.get(TradeAccount, old.account_id)
-    signal = session.get(StrategySignal, old.signal_id)
-    version = session.scalar(
+    signal = signal or session.get(StrategySignal, old.signal_id)
+    latest_signal_version = session.scalar(
         select(func.max(TradeInstruction.version)).where(
-            TradeInstruction.signal_id == old.signal_id,
+            TradeInstruction.signal_id == signal.id,
             TradeInstruction.account_id == old.account_id,
         )
-    ) + 1
+    ) or 0
+    version = max(old.version, latest_signal_version) + 1
     changed_at = ensure_utc(now or utc_now())
-    new_id = id_factory(old.signal_id, old.account_id, version)
+    new_id = id_factory(signal.id, old.account_id, version)
+    config = latest_config(session, old.account_id, signal.strategy_id)
+    context = _generation_context(account, config)
+    attempt = start_attempt(
+        session,
+        strategy_id=signal.strategy_id,
+        signal_id=signal.id,
+        account_id=old.account_id,
+        config_version=config.version if config else None,
+        input_snapshot=context,
+        actor=actor,
+        request_id=request_id,
+        attempt_id=attempt_id_factory(signal.id, account.id, version) if attempt_id_factory else None,
+    )
     # 重建必须创建新版本；旧版本的金额、明细和生成快照属于审计历史，禁止覆盖。
     new = _new_instruction(
         session,
@@ -288,6 +366,8 @@ def rebuild_instruction(
         generated_at=changed_at,
         rebuild_from_id=old.instruction_id,
         add_generated_event=False,
+        config=config,
+        context=context,
     )
     # SQLite 会立即检查自关联外键；先插入新版本，再让旧版本指向它，仍属于同一事务。
     session.flush([new])
@@ -313,6 +393,7 @@ def rebuild_instruction(
         detail=_detail_with_reason(reason, rebuild_from_id=old.instruction_id),
         created_at=changed_at,
     )
+    mark_succeeded(session, attempt, new.instruction_id)
     session.flush()
     return new
 

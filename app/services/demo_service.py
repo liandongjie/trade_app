@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from app.domain.signal_lifecycle import SignalStatus
 from app.domain.state_machine import InstructionStatus
 from app.models import (
+    AccountStrategyConfig,
+    AccountStrategyConfigEvent,
+    BasketGenerationAttempt,
     InstructionEvent,
     Strategy,
     StrategyAccountBinding,
@@ -16,6 +19,7 @@ from app.models import (
     TradeInstruction,
     TradeInstructionItem,
 )
+from app.services.auth_service import seed_demo_users
 from app.services.errors import BusinessError
 from app.services.instruction_service import (
     advance_execution,
@@ -29,6 +33,9 @@ from app.utils.time import business_day_utc_range, ensure_utc, utc_now
 
 
 def reset_demo_data(session: Session) -> None:
+    session.execute(delete(AccountStrategyConfigEvent))
+    session.execute(delete(AccountStrategyConfig))
+    session.execute(delete(BasketGenerationAttempt))
     session.execute(delete(InstructionEvent))
     session.execute(delete(TradeInstructionItem))
     session.execute(
@@ -48,6 +55,7 @@ def create_demo_signal(
     strategy_id: str,
     signal_time,
     weights: list[dict],
+    actor: str = "demo_user",
 ) -> tuple[StrategySignal, list[TradeInstruction]]:
     strategy = session.get(Strategy, strategy_id)
     if strategy is None or not strategy.enabled:
@@ -66,7 +74,7 @@ def create_demo_signal(
     )
     session.add(signal)
     session.flush()
-    instructions = generate_instructions_for_signal(session, signal)
+    instructions = generate_instructions_for_signal(session, signal, actor=actor)
     return signal, instructions
 
 
@@ -74,9 +82,10 @@ def _demo_instruction_id(signal_id: str, account_id: str, version: int) -> str:
     return f"INS-DEMO-{signal_id.removeprefix('SIG-')}-{account_id.removeprefix('ACC-')}-V{version}"
 
 
-def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
+def load_fixed_scenario(session: Session, timezone_name: str, *, actor: str = "demo_user") -> dict:
     # 固定场景以整库替换保证幂等；该破坏性能力只会暴露在 DEMO_MODE 下。
     reset_demo_data(session)
+    seed_demo_users(session)
     start, _ = business_day_utc_range(timezone_name)
 
     strategies = [
@@ -184,6 +193,7 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
             signal,
             generated_at=signal.signal_time + timedelta(minutes=1),
             id_factory=_demo_instruction_id,
+            actor=actor,
         ):
             created[(signal.id, instruction.account_id)] = instruction
 
@@ -200,6 +210,7 @@ def load_fixed_scenario(session: Session, timezone_name: str) -> dict:
         reason="账户资金和持仓快照更新",
         now=start + timedelta(hours=9, minutes=40),
         id_factory=_demo_instruction_id,
+        actor=actor,
     )
 
     confirmed = created[("SIG-ALPHA-1", "ACC-B")]

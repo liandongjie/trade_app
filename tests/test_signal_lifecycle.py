@@ -8,6 +8,7 @@ from app.domain.signal_lifecycle import SignalStatus
 from app.models import Strategy, StrategySignal, TradeInstruction
 from app.services import signal_service
 from app.services.errors import BusinessError
+from tests.helpers import authorize
 from app.services.signal_service import (
     get_latest_available_signal,
     mark_signal_available,
@@ -250,6 +251,7 @@ def test_signal_list_has_stable_business_time_order(app_factory):
         _start(session, "SIG-TIE-A", strategy_id="STRAT-ONE")
 
     with TestClient(app) as client:
+        authorize(client, app, "demo_trader")
         response = client.get("/api/v1/signals")
 
     assert response.status_code == 200
@@ -299,6 +301,7 @@ def test_latest_available_api_validates_strategy(app_factory):
     app = app_factory()
     _add_strategy(app)
     with TestClient(app) as client:
+        authorize(client, app, "demo_trader")
         assert client.get("/api/v1/signals/latest-available").status_code == 422
         assert client.get(
             "/api/v1/signals/latest-available", params={"strategy_id": ""}
